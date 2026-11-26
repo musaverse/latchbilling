@@ -1,0 +1,25 @@
+// Cloudflare Worker for Latch Billing: serves the built app from ./dist and the
+// API under /api/*, with all data in the D1 database below.
+// Workers Builds deploys this on every push to main.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "latch-billing",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": { "directory": "./dist" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "latchbilling",
+      "database_id": "DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "latchinfinity.cloudflareaccess.com",
+    "ACCESS_AUD": "80452438e4ec7cec112ba850f5cfdb910e604a612bff7c4e617f66e383e8d573"
+  },
+  "observability": { "enabled": true }
+}

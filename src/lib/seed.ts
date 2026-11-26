@@ -1,4 +1,4 @@
-import type { AppData, Company } from './types';
+import type { Company } from './types';
 
 export const DEFAULT_COMPANY: Company = {
   name: 'Latch Infinity Private Limited',
@@ -29,12 +29,7 @@ export const DEFAULT_COMPANY: Company = {
   },
 };
 
-/** A fresh install starts empty: add clients in Clients, bank details in Settings. */
-export function seedData(): AppData {
-  return { company: DEFAULT_COMPANY, clients: [], invoices: [] };
-}
-
-/** Records from the old public demo, removed from browsers that still hold them. */
+/** Records from the old public demo; never moved into the database. */
 export const DEMO_CLIENT_IDS = ['c-sherwood', 'c-kis', 'c-zari'];
 export const DEMO_INVOICE_IDS = ['i-35', 'i-36', 'i-37'];
 export const DEMO_BANK_NAME = 'Sample Bank (demo)';

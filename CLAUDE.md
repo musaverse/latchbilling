@@ -4,11 +4,16 @@ GST invoicing web app for Latch Infinity Private Limited (Bengaluru, GSTIN 29AAF
 
 ## Status
 
-- **Front-end prototype.** All data lives in the browser's localStorage (`src/lib/store.tsx`, key `latchbilling.v1`). A fresh browser starts empty (`src/lib/seed.ts` holds only the company defaults); `store.tsx` strips the records left by the old public demo.
-- **No backend yet.** A database comes next; swapping `store.tsx` for API calls should be the only change the pages need.
+- **Data lives in Cloudflare D1** (database `latchbilling`, binding `DB`), shared by everyone signed in. Nothing business-related is stored in browsers. `src/lib/store.tsx` loads `/api/data` and sends each change to the API; `worker/index.ts` is the API. Schema: `migrations/`.
+- **Sign-in is email + 6-digit PIN** (`src/pages/SignIn.tsx`, `/api/login`):
+  - Approved people are rows in the `users` table; add one with `wrangler d1 execute DB --remote --command "INSERT INTO users (email,name) VALUES (...)"` and add the email to the Access policy.
+  - PINs are HMAC-peppered (Worker secret `PIN_PEPPER`), salted, PBKDF2-hashed. 5 misses → 15-minute lock; 10 → locked until a new PIN is set; 20 misses per IP per hour → blocked.
+  - Setting or resetting a PIN needs a Cloudflare Access email code: the Access app guards only `/api/setup/*`, and the Worker verifies the Access JWT (`ACCESS_AUD`, `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`).
+  - Sessions: random token in `__Host-lb_session` (HttpOnly, Secure, SameSite=Strict, 12 h); only its SHA-256 is stored. Writes must be same-origin JSON.
+- Browsers that still hold the old localStorage data (`latchbilling.v1`) are offered a one-time move into D1.
 - **Live app:** https://latch-billing.data-3c4.workers.dev
   - Cloudflare Workers Builds (Worker `latch-billing`) redeploys on every push to `main`. Build command `npm run build`; deploy command `npx wrangler deploy --name latch-billing --assets ./dist --compatibility-date 2026-11-20`; build variable `NODE_VERSION=22`.
-  - Login is Cloudflare Access (Zero Trust) in front of the Worker, configured in the dashboard, not in code.
+  - `wrangler.jsonc` configures the Worker, its assets (`dist`) and D1. Static security headers are in `public/_headers`.
   - The repo is not the place for business data: never commit the real SBI account or real client data. Bank details are entered in Settings.
   - The old GitHub Pages demo workflow was removed.
 
@@ -17,8 +22,10 @@ GST invoicing web app for Latch Infinity Private Limited (Bengaluru, GSTIN 29AAF
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm run build    # tsc -b && vite build; must pass before pushing
+npm run build    # tsc -b, worker type-check, vite build; must pass before pushing
 ```
+
+Local full stack: `npm run build`, put `PIN_PEPPER=...` and `DEV_ACCESS_EMAIL=you@latchinfinity.com` in `.dev.vars` (git-ignored; the email stands in for Access on localhost only), run `npx wrangler d1 migrations apply DB --local`, insert a user, then `npx wrangler dev`.
 
 No test suite yet. Verify UI changes in a browser at desktop (1440×900) and phone widths (iPhone 13, iPhone SE). On phones, check that the page never scrolls sideways.
 
@@ -59,7 +66,6 @@ No test suite yet. Verify UI changes in a browser at desktop (1440×900) and pho
 
 ## Open items
 
-- **Database and login** (multi-user, shared data).
 - **GST rate options:** currently 0/5/12/18/28%. The Sept 2025 reform moved most items to 5% and 18% (with 40% for luxury/sin goods). The user still has to confirm whether to change the options to 0/5/18/40.
 - **TDS default per client:** proposed (2% under the contracts rules vs 10% for professional fees); confirm with the user's CA.
 - **Payment tracking:** paid or pending, TDS actually deducted.

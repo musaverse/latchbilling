@@ -10,6 +10,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Invoices } from './pages/Invoices';
 import { InvoiceView } from './pages/InvoiceView';
 import { Settings } from './pages/Settings';
+import { signOut } from './pages/SignIn';
 
 const NAV: { href: string; label: string; match: Route['page'][]; icon: string }[] = [
   { href: '#/', label: 'Overview', match: ['dashboard'], icon: 'M3 15h5l2.5-5 3 8 2.5-5H21' },
@@ -61,7 +62,7 @@ function Page({ route }: { route: Route }) {
 
 export function App() {
   const route = useRoute();
-  const { company } = useStore();
+  const { company, me } = useStore();
   const [askOpen, setAskOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const [pill, setPill] = useState<{ top: number; height: number; left: number; width: number } | null>(null);
@@ -157,11 +158,17 @@ export function App() {
         <div className="sidebar-foot">
           <Lines width={240} height={90} count={4} stroke={5} colors={['#B1F7BB', '#4b5a4a']} at={0.05} className="sidebar-lines" />
           <span className="mono">{company.gstin}</span>
-          <span>Prototype · saved in this browser</span>
+          <span className="sidebar-me">
+            {me.name} ·{' '}
+            <button className="sidebar-out" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </span>
         </div>
       </aside>
 
       <main className="main">
+        <Leftover />
         <div className="page" key={routeKey}>
           <Page route={route} />
         </div>
@@ -194,6 +201,51 @@ export function App() {
       )}
 
       <CommandBar open={askOpen} onClose={() => setAskOpen(false)} />
+    </div>
+  );
+}
+
+/** Offers to move invoices this browser saved before the database existed. */
+function Leftover() {
+  const { leftover, moveLeftover, discardLeftover } = useStore();
+  const [busy, setBusy] = useState(false);
+  if (!leftover) return null;
+  const parts = [
+    leftover.invoices && `${leftover.invoices} invoice${leftover.invoices === 1 ? '' : 's'}`,
+    leftover.clients && `${leftover.clients} client${leftover.clients === 1 ? '' : 's'}`,
+  ].filter(Boolean);
+  return (
+    <div className="leftover no-print" role="status">
+      <p>
+        This browser still has {parts.length ? parts.join(' and ') : 'bank details'} saved from before the database. Move them to Cloudflare so everyone can see them?
+      </p>
+      <div className="row-actions">
+        <button
+          className="btn btn-primary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              alert(await moveLeftover());
+            } catch (e) {
+              alert(`Not moved: ${e instanceof Error ? e.message : String(e)}`);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? 'Moving…' : 'Move to Cloudflare'}
+        </button>
+        <button
+          className="btn btn-ghost"
+          disabled={busy}
+          onClick={() => {
+            if (confirm('Delete the copy saved in this browser? Data already in Cloudflare is not affected.')) discardLeftover();
+          }}
+        >
+          Delete from this browser
+        </button>
+      </div>
     </div>
   );
 }

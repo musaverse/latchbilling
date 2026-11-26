@@ -1,0 +1,466 @@
+/**
+ * Latch Billing API, served by the same Worker as the app.
+ *
+ * - Data lives in Cloudflare D1 (binding DB). Nothing is kept in browsers.
+ * - Sign-in is email + 6-digit PIN. PINs are peppered (Worker secret PIN_PEPPER),
+ *   salted and hashed; accounts lock after repeated misses and network addresses
+ *   are throttled.
+ * - Setting or resetting a PIN needs a Cloudflare Access email code: Access guards
+ *   /api/setup/* and this Worker verifies the Access token itself.
+ * - Sessions are random tokens in an HttpOnly, Secure, SameSite=Strict cookie;
+ *   only their SHA-256 is stored.
+ */
+
+export interface Env {
+  DB: D1Database;
+  /** Secret mixed into every PIN hash. Set with `wrangler secret put PIN_PEPPER`. */
+  PIN_PEPPER?: string;
+  /** e.g. latchinfinity.cloudflareaccess.com */
+  ACCESS_TEAM_DOMAIN: string;
+  /** Audience tag of the Access application that guards /api/setup. */
+  ACCESS_AUD: string;
+  /** Local development only (.dev.vars): treat this email as verified on localhost. */
+  DEV_ACCESS_EMAIL?: string;
+}
+
+const COOKIE = '__Host-lb_session';
+const SESSION_SECONDS = 12 * 60 * 60;
+const PIN_ITERATIONS = 10_000;
+const SOFT_LOCK_AFTER = 5; // wrong PINs in a row → 15-minute lock
+const SOFT_LOCK_SECONDS = 15 * 60;
+const HARD_LOCK_AFTER = 10; // wrong PINs in a row → locked until a new PIN is set
+const HARD_LOCKED = Number.MAX_SAFE_INTEGER;
+const IP_MAX_FAILS = 20; // wrong PINs from one address per hour
+const MAX_BODY = 1_000_000;
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
+    try {
+      return withSecurityHeaders(await route(request, env, url));
+    } catch (e) {
+      if (e instanceof HttpError) return withSecurityHeaders(json({ error: e.message }, e.status));
+      console.error(e);
+      return withSecurityHeaders(json({ error: 'Something went wrong. Please try again.' }, 500));
+    }
+  },
+} satisfies ExportedHandler<Env>;
+
+async function route(req: Request, env: Env, url: URL): Promise<Response> {
+  const path = url.pathname;
+  const method = req.method;
+
+  if (method !== 'GET' && method !== 'HEAD') checkSameOrigin(req, url);
+
+  // --- Sign-in -------------------------------------------------------------
+  if (path === '/api/login' && method === 'POST') return login(req, env);
+  if (path === '/api/logout' && method === 'POST') return logout(req, env);
+
+  // --- Setting a PIN (behind Cloudflare Access) ----------------------------
+  if (path === '/api/setup/start' && method === 'GET') {
+    const email = await accessEmail(req, env);
+    const user = email ? await getUser(env, email) : null;
+    if (!user) return page('This email is not approved for Latch Billing.', 403);
+    return new Response(null, { status: 302, headers: { Location: '/#/setup' } });
+  }
+  if (path === '/api/setup/me' && method === 'GET') {
+    const user = await setupUser(req, env);
+    return json({ email: user.email, name: user.name, hasPin: !!user.pin_hash });
+  }
+  if (path === '/api/setup/pin' && method === 'POST') return setPin(req, env);
+
+  // --- Everything below needs a signed-in session --------------------------
+  const me = await sessionUser(req, env);
+  if (!me) throw new HttpError(401, 'Please sign in.');
+
+  if (path === '/api/me' && method === 'GET') return json({ email: me.email, name: me.name });
+
+  if (path === '/api/data' && method === 'GET') {
+    const [company, clients, invoices] = await env.DB.batch([
+      env.DB.prepare('SELECT data FROM company WHERE id = 1'),
+      env.DB.prepare('SELECT data FROM clients ORDER BY rowid'),
+      env.DB.prepare('SELECT data FROM invoices ORDER BY rowid'),
+    ]);
+    const rows = (r: D1Result) => (r.results as { data: string }[]).map((x) => JSON.parse(x.data));
+    return json({ company: rows(company)[0] ?? null, clients: rows(clients), invoices: rows(invoices), me: { email: me.email, name: me.name } });
+  }
+
+  if (path === '/api/company' && method === 'PUT') {
+    const company = await body<Record<string, unknown>>(req);
+    if (!isObject(company) || typeof company.name !== 'string') throw new HttpError(400, 'Company details are incomplete.');
+    await env.DB.batch([
+      env.DB.prepare(
+        'INSERT INTO company (id, data, updated_at, updated_by) VALUES (1, ?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET data = ?1, updated_at = ?2, updated_by = ?3',
+      ).bind(JSON.stringify(company), now(), me.email),
+      audit(env, me.email, 'save', 'company', '1'),
+    ]);
+    return json({ ok: true });
+  }
+
+  const item = path.match(/^\/api\/(clients|invoices)\/([A-Za-z0-9_-]{1,80})$/);
+  if (item) {
+    const [, kind, id] = item;
+    if (method === 'PUT') return kind === 'clients' ? saveClient(req, env, me.email, id) : saveInvoice(req, env, me.email, id);
+    if (method === 'DELETE') return kind === 'clients' ? deleteClient(env, me.email, id) : deleteInvoice(env, me.email, id);
+  }
+
+  if (path === '/api/import' && method === 'POST') return importData(req, env, me.email);
+
+  throw new HttpError(404, 'Not found.');
+}
+
+// ---------------------------------------------------------------------------
+// Sign-in
+
+interface User {
+  email: string;
+  name: string;
+  pin_hash: string | null;
+  pin_salt: string | null;
+  failed: number;
+  locked_until: number;
+}
+
+async function getUser(env: Env, email: string): Promise<User | null> {
+  return env.DB.prepare('SELECT email, name, pin_hash, pin_salt, failed, locked_until FROM users WHERE email = ?')
+    .bind(email.trim().toLowerCase())
+    .first<User>();
+}
+
+async function login(req: Request, env: Env): Promise<Response> {
+  if (!env.PIN_PEPPER) throw new HttpError(503, 'Sign-in is not configured yet.');
+  const { email, pin } = await body<{ email?: unknown; pin?: unknown }>(req);
+  if (typeof email !== 'string' || typeof pin !== 'string' || !/^\d{6}$/.test(pin)) {
+    throw new HttpError(400, 'Enter your email and 6-digit PIN.');
+  }
+
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const t = now();
+  const ipRow = await env.DB.prepare('SELECT count, window_start FROM ip_fails WHERE ip = ?').bind(ip).first<{ count: number; window_start: number }>();
+  if (ipRow && t - ipRow.window_start < 3600 && ipRow.count >= IP_MAX_FAILS) {
+    throw new HttpError(429, 'Too many attempts from this network. Try again in an hour.');
+  }
+
+  const user = await getUser(env, email);
+  if (user && user.locked_until > t) {
+    if (user.locked_until === HARD_LOCKED) {
+      throw new HttpError(423, 'This account is locked after too many wrong PINs. Set a new PIN with an email code.');
+    }
+    const mins = Math.ceil((user.locked_until - t) / 60);
+    throw new HttpError(423, `Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`);
+  }
+
+  // Hash even when the user is unknown, so timing does not reveal who exists.
+  const ok = user?.pin_hash && user.pin_salt ? await pinMatches(env, pin, user.pin_salt, user.pin_hash) : (await hashPin(env, pin, 'AAAAAAAAAAAAAAAAAAAAAA'), false);
+
+  if (!ok || !user) {
+    const fresh = !ipRow || t - ipRow.window_start >= 3600;
+    const stmts = [
+      fresh
+        ? env.DB.prepare(
+            'INSERT INTO ip_fails (ip, count, window_start) VALUES (?1, 1, ?2) ON CONFLICT(ip) DO UPDATE SET count = 1, window_start = ?2',
+          ).bind(ip, t)
+        : env.DB.prepare('UPDATE ip_fails SET count = count + 1 WHERE ip = ?').bind(ip),
+    ];
+    if (user?.pin_hash) {
+      const failed = user.failed + 1;
+      const lock = failed >= HARD_LOCK_AFTER ? HARD_LOCKED : failed % SOFT_LOCK_AFTER === 0 ? t + SOFT_LOCK_SECONDS : 0;
+      stmts.push(env.DB.prepare('UPDATE users SET failed = ?, locked_until = ? WHERE email = ?').bind(failed, lock, user.email));
+      stmts.push(audit(env, user.email, 'login-failed', 'user', user.email));
+    }
+    await env.DB.batch(stmts);
+    throw new HttpError(401, 'Email or PIN is not right.');
+  }
+
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET failed = 0, locked_until = 0 WHERE email = ?').bind(user.email),
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(t),
+    audit(env, user.email, 'login', 'user', user.email),
+  ]);
+  return startSession(env, user, { ok: true, name: user.name });
+}
+
+async function startSession(env: Env, user: User, payload: unknown): Promise<Response> {
+  const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const t = now();
+  await env.DB.prepare('INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(await sha256(token), user.email, t, t + SESSION_SECONDS)
+    .run();
+  const res = json(payload);
+  res.headers.append('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`);
+  return res;
+}
+
+async function logout(req: Request, env: Env): Promise<Response> {
+  const token = cookie(req, COOKIE);
+  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+  const res = json({ ok: true });
+  res.headers.append('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`);
+  return res;
+}
+
+async function sessionUser(req: Request, env: Env): Promise<User | null> {
+  const token = cookie(req, COOKIE);
+  if (!token || token.length > 100) return null;
+  const row = await env.DB.prepare(
+    'SELECT u.email, u.name, u.pin_hash, u.pin_salt, u.failed, u.locked_until FROM sessions s JOIN users u ON u.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?',
+  )
+    .bind(await sha256(token), now())
+    .first<User>();
+  return row ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Setting a PIN, after Cloudflare Access has checked an email code
+
+async function setupUser(req: Request, env: Env): Promise<User> {
+  const email = await accessEmail(req, env);
+  if (!email) throw new HttpError(401, 'Open the email-code link from the sign-in page first.');
+  const user = await getUser(env, email);
+  if (!user) throw new HttpError(403, 'This email is not approved for Latch Billing.');
+  return user;
+}
+
+async function setPin(req: Request, env: Env): Promise<Response> {
+  if (!env.PIN_PEPPER) throw new HttpError(503, 'Sign-in is not configured yet.');
+  const user = await setupUser(req, env);
+  const { pin } = await body<{ pin?: unknown }>(req);
+  if (typeof pin !== 'string' || !/^\d{6}$/.test(pin)) throw new HttpError(400, 'The PIN must be exactly 6 digits.');
+  if (weakPin(pin)) throw new HttpError(400, 'That PIN is too easy to guess. Avoid repeats and runs like 123456.');
+
+  const salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const hash = await hashPin(env, pin, salt);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET pin_hash = ?, pin_salt = ?, failed = 0, locked_until = 0, updated_at = ? WHERE email = ?').bind(hash, salt, now(), user.email),
+    // A new PIN signs out every other device.
+    env.DB.prepare('DELETE FROM sessions WHERE email = ?').bind(user.email),
+    audit(env, user.email, 'set-pin', 'user', user.email),
+  ]);
+  return startSession(env, user, { ok: true, name: user.name });
+}
+
+function weakPin(pin: string): boolean {
+  if (/^(\d)\1{5}$/.test(pin)) return true; // 000000, 111111…
+  const d = [...pin].map(Number);
+  const steps = d.slice(1).map((x, i) => x - d[i]);
+  if (steps.every((s) => s === 1) || steps.every((s) => s === -1)) return true; // 123456, 654321
+  if (/^(\d\d)\1\1$/.test(pin) || /^(\d{3})\1$/.test(pin)) return true; // 121212, 123123
+  return false;
+}
+
+let certCache: { at: number; keys: JsonWebKey[] } | null = null;
+
+/** Verifies the Cloudflare Access token and returns the signed-in email. */
+async function accessEmail(req: Request, env: Env): Promise<string | null> {
+  const url = new URL(req.url);
+  if (env.DEV_ACCESS_EMAIL && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+    return env.DEV_ACCESS_EMAIL.toLowerCase();
+  }
+  const jwt = req.headers.get('Cf-Access-Jwt-Assertion');
+  if (!jwt || !env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return null;
+  const parts = jwt.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(unb64url(parts[0])));
+    const claims = JSON.parse(new TextDecoder().decode(unb64url(parts[1])));
+    if (header.alg !== 'RS256') return null;
+
+    if (!certCache || Date.now() - certCache.at > 3600_000) {
+      const r = await fetch(`https://${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`);
+      if (!r.ok) return null;
+      certCache = { at: Date.now(), keys: ((await r.json()) as { keys: JsonWebKey[] }).keys };
+    }
+    const jwk = certCache.keys.find((k) => (k as { kid?: string }).kid === header.kid);
+    if (!jwk) {
+      certCache = null;
+      return null;
+    }
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, unb64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+    if (!valid) return null;
+
+    const aud: string[] = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!aud.includes(env.ACCESS_AUD)) return null;
+    if (claims.iss !== `https://${env.ACCESS_TEAM_DOMAIN}`) return null;
+    if (typeof claims.exp !== 'number' || claims.exp < now()) return null;
+    return typeof claims.email === 'string' ? claims.email.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Data
+
+async function saveClient(req: Request, env: Env, by: string, id: string): Promise<Response> {
+  const client = await body<Record<string, unknown>>(req);
+  if (!isObject(client) || client.id !== id || typeof client.name !== 'string') throw new HttpError(400, 'Client details are incomplete.');
+  await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO clients (id, data, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET data = ?2, updated_at = ?3, updated_by = ?4',
+    ).bind(id, JSON.stringify(client), now(), by),
+    audit(env, by, 'save', 'client', id),
+  ]);
+  return json({ ok: true });
+}
+
+async function deleteClient(env: Env, by: string, id: string): Promise<Response> {
+  const used = await env.DB.prepare('SELECT 1 FROM invoices WHERE client_id = ? LIMIT 1').bind(id).first();
+  if (used) throw new HttpError(409, 'This client has invoices, so it cannot be deleted.');
+  await env.DB.batch([env.DB.prepare('DELETE FROM clients WHERE id = ?').bind(id), audit(env, by, 'delete', 'client', id)]);
+  return json({ ok: true });
+}
+
+async function saveInvoice(req: Request, env: Env, by: string, id: string): Promise<Response> {
+  const inv = await body<Record<string, unknown>>(req);
+  if (!isObject(inv) || inv.id !== id || typeof inv.number !== 'string' || !inv.number || typeof inv.clientId !== 'string') {
+    throw new HttpError(400, 'Invoice details are incomplete.');
+  }
+  const taken = await env.DB.prepare('SELECT id FROM invoices WHERE number = ? AND id != ?').bind(inv.number, id).first();
+  if (taken) throw new HttpError(409, `Invoice number ${inv.number} is already used. Someone may have just saved one; open New invoice again for the next number.`);
+  await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO invoices (id, number, client_id, data, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET number = ?2, client_id = ?3, data = ?4, updated_at = ?5, updated_by = ?6',
+    ).bind(id, inv.number, inv.clientId, JSON.stringify(inv), now(), by),
+    audit(env, by, 'save', 'invoice', id),
+  ]);
+  return json({ ok: true });
+}
+
+async function deleteInvoice(env: Env, by: string, id: string): Promise<Response> {
+  await env.DB.batch([env.DB.prepare('DELETE FROM invoices WHERE id = ?').bind(id), audit(env, by, 'delete', 'invoice', id)]);
+  return json({ ok: true });
+}
+
+/** Moves data a browser saved before the database existed. Existing records are never overwritten. */
+async function importData(req: Request, env: Env, by: string): Promise<Response> {
+  const { company, clients, invoices } = await body<{ company?: unknown; clients?: unknown; invoices?: unknown }>(req);
+  const t = now();
+  const stmts: D1PreparedStatement[] = [];
+  if (isObject(company) && typeof company.name === 'string') {
+    stmts.push(env.DB.prepare('INSERT OR IGNORE INTO company (id, data, updated_at, updated_by) VALUES (1, ?, ?, ?)').bind(JSON.stringify(company), t, by));
+  }
+  for (const c of Array.isArray(clients) ? clients : []) {
+    if (isObject(c) && typeof c.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(c.id)) {
+      stmts.push(env.DB.prepare('INSERT OR IGNORE INTO clients (id, data, updated_at, updated_by) VALUES (?, ?, ?, ?)').bind(c.id, JSON.stringify(c), t, by));
+    }
+  }
+  for (const i of Array.isArray(invoices) ? invoices : []) {
+    if (isObject(i) && typeof i.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(i.id) && typeof i.number === 'string' && typeof i.clientId === 'string') {
+      stmts.push(
+        env.DB.prepare('INSERT OR IGNORE INTO invoices (id, number, client_id, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)').bind(
+          i.id,
+          i.number,
+          i.clientId,
+          JSON.stringify(i),
+          t,
+          by,
+        ),
+      );
+    }
+  }
+  stmts.push(audit(env, by, 'import', 'browser-data', null));
+  const results = await env.DB.batch(stmts);
+  const added = results.slice(0, -1).reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+  return json({ ok: true, added, skipped: stmts.length - 1 - added });
+}
+
+function audit(env: Env, email: string, action: string, entity: string, id: string | null): D1PreparedStatement {
+  return env.DB.prepare('INSERT INTO audit (at, email, action, entity, entity_id) VALUES (?, ?, ?, ?, ?)').bind(now(), email, action, entity, id);
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+
+async function hashPin(env: Env, pin: string, salt: string): Promise<string> {
+  const pepperKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.PIN_PEPPER ?? ''), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const peppered = await crypto.subtle.sign('HMAC', pepperKey, new TextEncoder().encode(pin));
+  const base = await crypto.subtle.importKey('raw', peppered, 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64url(salt), iterations: PIN_ITERATIONS }, base, 256);
+  return `pbkdf2$${PIN_ITERATIONS}$${b64url(new Uint8Array(bits))}`;
+}
+
+async function pinMatches(env: Env, pin: string, salt: string, stored: string): Promise<boolean> {
+  const a = new TextEncoder().encode(await hashPin(env, pin, salt));
+  const b = new TextEncoder().encode(stored);
+  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
+}
+
+async function sha256(s: string): Promise<string> {
+  return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
+}
+
+function b64url(bytes: Uint8Array): string {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function unb64url(s: string): Uint8Array {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+function cookie(req: Request, name: string): string | null {
+  for (const part of (req.headers.get('Cookie') ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return null;
+}
+
+/** Blocks cross-site form posts: writes must come from this site, as JSON. */
+function checkSameOrigin(req: Request, url: URL) {
+  const origin = req.headers.get('Origin');
+  if (!origin || origin !== url.origin) throw new HttpError(403, 'Request blocked.');
+  if (req.method !== 'DELETE' && !(req.headers.get('Content-Type') ?? '').startsWith('application/json')) {
+    throw new HttpError(415, 'Request blocked.');
+  }
+}
+
+async function body<T>(req: Request): Promise<T> {
+  const text = await req.text();
+  if (text.length > MAX_BODY) throw new HttpError(413, 'That is too much data in one go.');
+  try {
+    return JSON.parse(text || '{}') as T;
+  } catch {
+    throw new HttpError(400, 'Could not read the request.');
+  }
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function now(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+}
+
+function page(message: string, status: number): Response {
+  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Latch Billing</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#333A32;color:#B1F7BB;font:16px system-ui,sans-serif;padding:16px;text-align:center"><div><p>${message}</p><p><a href="/" style="color:#B1F7BB">Back to sign in</a></p></div>`;
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
+
+function withSecurityHeaders(res: Response): Response {
+  const r = new Response(res.body, res);
+  r.headers.set('Cache-Control', 'no-store');
+  r.headers.set('X-Content-Type-Options', 'nosniff');
+  r.headers.set('X-Frame-Options', 'DENY');
+  r.headers.set('Referrer-Policy', 'no-referrer');
+  r.headers.set('Strict-Transport-Security', 'max-age=31536000');
+  return r;
+}

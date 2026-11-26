@@ -3,10 +3,11 @@ import { Field, PageHeader } from '../components/ui';
 import { STATES, formatInvoiceNumber, fyCode, isValidGstin, nextSeq, stateFromGstin } from '../lib/gst';
 import { todayIso } from '../lib/format';
 import { useStore } from '../lib/store';
+import { signOut } from './SignIn';
 import type { BankDetails, Company } from '../lib/types';
 
 export function Settings() {
-  const { company, invoices, saveCompany, clearAllData } = useStore();
+  const { company, invoices, saveCompany, me } = useStore();
   const [c, setC] = useState<Company>(company);
   const [saved, setSaved] = useState(false);
   const set = (patch: Partial<Company>) => {
@@ -153,23 +154,19 @@ export function Settings() {
         </section>
 
         <section className="card card-muted">
-          <h2 className="card-title">Data on this device</h2>
+          <h2 className="card-title">Your sign-in</h2>
           <p className="muted">
-            Invoices and clients are saved in this browser only. Clearing removes every invoice and client here; company,
-            bank and numbering details stay.
+            Signed in as <strong>{me.name}</strong> ({me.email}). Everything is saved in Cloudflare and shared with the
+            other approved people. Nothing is kept in this browser.
           </p>
-          <button
-            className="btn danger"
-            onClick={() => {
-              if (confirm('Delete every invoice and client saved in this browser? This cannot be undone.')) {
-                clearAllData();
-                location.hash = '/';
-                location.reload();
-              }
-            }}
-          >
-            Clear all invoices and clients
-          </button>
+          <div className="row-actions">
+            <a className="btn" href="/api/setup/start">
+              Change PIN
+            </a>
+            <button className="btn danger" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </div>
         </section>
       </div>
     </>

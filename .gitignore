@@ -3,3 +3,7 @@ dist
 *.local
 .DS_Store
 *.tsbuildinfo
+
+# Cloudflare local state and dev secrets
+.wrangler
+.dev.vars*
