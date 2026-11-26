@@ -1935,281 +1935,301 @@ textarea.input {
 }
 
 /* ---------- The invoice paper (A4, Latch stationery) ---------- */
+/* One A4 sheet: 794 × 1123 CSS px. Ligatures and tabular figures are switched off so
+   the PDF keeps a clean text layer ("Infinity", digits) for search and accounting tools. */
 .doc {
   position: relative;
   width: 794px;
-  min-height: 1123px;
+  height: 1123px;
   margin: 0 auto;
-  padding: 56px 60px 0;
+  padding: 52px 56px 0;
   background: #fff;
-  color: #111311;
+  color: #1b1e1a;
   border-radius: 4px;
   box-shadow: 0 2px 4px rgba(17, 19, 17, 0.04), 0 24px 60px -24px rgba(17, 19, 17, 0.28);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.5;
   display: flex;
   flex-direction: column;
-  font-variant-numeric: tabular-nums;
   overflow: hidden;
+  font-variant-ligatures: none;
+  font-variant-numeric: normal;
+  font-feature-settings: 'liga' 0, 'clig' 0, 'dlig' 0, 'tnum' 0;
 }
+.doc *,
+.doc .mono {
+  font-variant-ligatures: none;
+  font-variant-numeric: normal;
+  font-feature-settings: 'liga' 0, 'clig' 0, 'dlig' 0, 'tnum' 0;
+}
+.doc p,
 .doc dl,
-.doc dd {
+.doc dd,
+.doc h1 {
   margin: 0;
 }
 .doc > * {
   transition: opacity 0.45s var(--ease), filter 0.45s var(--ease);
 }
-.doc-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 32px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid #111311;
-}
-.doc-brand {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-}
-.doc-meta {
-  text-align: right;
-  font-size: 12.5px;
-  line-height: 1.6;
-  white-space: nowrap;
-}
-.doc-meta h1 {
-  margin: 0 0 6px;
-  font-size: 30px;
-  font-stretch: 125%;
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.doc-meta-no {
-  font-size: 14px;
-}
-.doc-billto {
-  color: #111311;
-  font-weight: 500;
-}
-.doc-company {
-  font-size: 13px;
-  font-weight: 500;
+.doc-kicker {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5d6a5b;
   margin-bottom: 6px;
-}
-.doc-from p {
-  margin: 0 0 4px;
-  color: #6b6f69;
-  font-weight: 300;
-  max-width: 380px;
-}
-.doc-titlebar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  margin: 40px 0 0;
-  padding-bottom: 18px;
-  border-bottom: 1px solid #111311;
-}
-.doc-titlebar h1 {
-  font-size: 38px;
-  font-stretch: 125%;
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.doc-titlebar dl {
-  display: flex;
-  gap: 28px;
-  text-align: right;
-}
-.doc-titlebar dt,
-.doc-parties dt {
-  color: #8a8e88;
-  font-size: 11px;
-}
-.doc-titlebar dd {
-  font-size: 13px;
-}
-.doc-label {
-  display: block;
-  font-size: 11px;
-  color: #8a8e88;
-  margin-bottom: 6px;
-}
-.doc-parties {
-  display: flex;
-  justify-content: space-between;
-  gap: 32px;
-  margin: 22px 0 18px;
-  padding: 18px 20px;
-  border-radius: 10px;
-  background: #f3f3ef;
-}
-.doc-parties > div {
-  max-width: 400px;
-}
-.doc-parties strong {
-  font-size: 15px;
-  font-weight: 500;
-  font-stretch: 112%;
-}
-.doc-parties p {
-  margin: 4px 0 0;
-  color: #4b504a;
-  font-weight: 300;
-}
-.doc-parties dl {
-  display: grid;
-  grid-template-columns: auto;
-  gap: 2px;
-  text-align: right;
-  align-content: start;
-}
-.doc-parties dd {
-  margin-bottom: 8px;
 }
 .doc-ghost {
   color: #b9bcb6;
 }
+
+/* Header: supplier left, Tax Invoice right */
+.doc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 28px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid #333a32;
+}
+.doc-brand {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.doc-company {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.doc-from p {
+  color: #4b504a;
+  max-width: 360px;
+}
+.doc-meta {
+  text-align: right;
+  white-space: nowrap;
+}
+.doc-meta h1 {
+  font-size: 26px;
+  font-stretch: 125%;
+  font-weight: 400;
+  line-height: 1.05;
+  margin-bottom: 8px;
+}
+.doc-meta p {
+  color: #4b504a;
+}
+.doc-meta .doc-meta-no {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #b1f7bb;
+  color: #1b1e1a;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Bill To */
+.doc-bill {
+  display: flex;
+  justify-content: space-between;
+  gap: 28px;
+  margin: 20px 0;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: #f3f4f0;
+}
+.doc-bill-to {
+  max-width: 420px;
+}
+.doc-bill-name {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.doc-bill-to p {
+  color: #4b504a;
+}
+.doc-bill-facts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 10px;
+  align-content: start;
+  white-space: nowrap;
+}
+.doc-bill-facts dt {
+  color: #5d6a5b;
+  text-align: right;
+}
+.doc-bill-facts dd {
+  font-weight: 500;
+}
+
+/* Items */
 .doc-items {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 .doc-items th {
-  text-align: left;
-  font-size: 11px;
-  font-weight: 400;
-  color: #e4ebe2;
   background: #333a32;
+  color: #fff;
+  font-weight: 500;
+  font-size: 11px;
+  text-align: left;
   padding: 9px 10px;
+  white-space: nowrap;
+}
+.doc-items th + th {
+  box-shadow: -1px 0 0 #333a32;
 }
 .doc-items th:first-child {
-  border-radius: 6px 0 0 6px;
+  border-radius: 8px 0 0 8px;
 }
 .doc-items th:last-child {
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 8px 8px 0;
 }
 .doc-items td {
-  padding: 12px 10px;
-  border-bottom: 1px solid #e6e6e0;
+  padding: 11px 10px;
+  border-bottom: 1px solid #e4e5df;
   vertical-align: top;
 }
 .doc-items .num {
   text-align: right;
+  white-space: nowrap;
 }
+.doc-items .c-sl {
+  width: 64px;
+  white-space: nowrap;
+}
+.doc-items .c-mid {
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Totals */
 .doc-summary {
   display: flex;
   justify-content: space-between;
-  gap: 32px;
-  margin-top: 22px;
+  gap: 28px;
+  margin-top: 18px;
 }
-.doc-thanks p {
-  margin: 0 0 6px;
-  font-stretch: 112%;
+.doc-thanks {
+  padding-top: 6px;
 }
-.doc-thanks .doc-notes {
+.doc-thanks-line {
+  font-weight: 600;
+}
+.doc-notes {
+  margin-top: 6px !important;
   color: #4b504a;
-  font-weight: 300;
-  font-stretch: 100%;
-  max-width: 320px;
+  max-width: 300px;
 }
 .doc-totals {
   display: grid;
-  grid-template-columns: auto 150px;
-  row-gap: 6px;
-  min-width: 300px;
+  grid-template-columns: 150px 170px;
+  border: 1px solid #e4e5df;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.doc-totals dt,
+.doc-totals dd {
+  padding: 7px 12px;
+  border-bottom: 1px solid #e4e5df;
 }
 .doc-totals dt {
   color: #4b504a;
-  padding-right: 16px;
 }
 .doc-totals dd {
   text-align: right;
+  white-space: nowrap;
+}
+.doc-taxkind {
+  color: #8a8e88;
+  font-size: 10.5px;
 }
 .doc-totals .grand {
-  margin-top: 6px;
-  padding: 10px 0;
-  border-top: 1px solid #111311;
-  font-size: 16px;
-  font-stretch: 118%;
-  color: #111311;
+  background: #333a32;
+  color: #fff;
+  font-weight: 600;
+  font-size: 13.5px;
+  border-bottom: 0;
 }
 .doc-totals dd.grand {
-  background: linear-gradient(90deg, transparent, #b1f7bb);
-  padding-right: 8px;
-  border-radius: 0 0 6px 0;
+  color: #b1f7bb;
 }
-.doc-words {
-  margin: 18px 0 0;
-  padding: 12px 14px;
-  background: #f4f6f2;
-  border-radius: 8px;
+.doc-totals .words {
+  border-bottom: 0;
+  background: #f3f4f0;
+  font-size: 11px;
 }
-.doc-words .doc-label {
-  margin-bottom: 2px;
+.doc-totals dt.words {
+  font-weight: 600;
+  color: #1b1e1a;
 }
+.doc-totals dd.words {
+  text-align: left;
+  white-space: normal;
+}
+
+/* Payment details and signature */
 .doc-foot {
   margin-top: auto;
-  padding-top: 34px;
+  padding-top: 28px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 32px;
+  gap: 28px;
 }
 .doc-pay {
-  padding: 16px 18px;
+  padding: 14px 16px;
   border-radius: 10px;
-  background: #f3f3ef;
+  background: #f3f4f0;
 }
 .doc-bank {
   display: grid;
-  grid-template-columns: 128px 1fr;
-  gap: 3px 12px;
-  max-width: 460px;
+  grid-template-columns: 136px minmax(0, 290px);
+  gap: 2px 10px;
 }
 .doc-bank dt {
-  color: #8a8e88;
+  color: #5d6a5b;
 }
 .doc-sign {
   text-align: center;
-  min-width: 200px;
-}
-.doc-sign-for {
-  font-size: 11.5px;
-  color: #4b504a;
-  margin-bottom: 6px;
+  min-width: 190px;
+  padding-bottom: 4px;
 }
 .doc-sign-space {
-  height: 50px;
+  height: 56px;
 }
 .doc-sign-img {
   display: block;
-  height: 56px;
+  height: 60px;
   max-width: 180px;
-  margin: 0 auto -6px;
+  margin: 0 auto 6px;
   object-fit: contain;
 }
 .doc-sign-line {
-  border-top: 1px solid #111311;
+  border-top: 1px solid #333a32;
   padding-top: 6px;
 }
 .doc-band {
   position: relative;
-  margin: 28px -60px 0;
-  height: 70px;
+  margin: 22px -56px 0;
+  height: 56px;
+  flex: none;
 }
 .doc-band svg {
   width: 100%;
-  height: 70px;
+  height: 56px;
 }
 .doc-band span {
   position: absolute;
-  right: 60px;
-  top: 0;
-  font-size: 10.5px;
+  right: 56px;
+  top: -2px;
+  font-size: 10px;
   color: #8a8e88;
 }
 /* The composer lifts the part of the paper being worked on. */
@@ -3771,8 +3791,14 @@ textarea.input {
     border-radius: 0;
     margin: 0;
     width: 210mm;
-    min-height: 297mm;
+    height: 297mm;
+    page-break-after: avoid;
+    break-after: avoid;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+}
+@page {
+  size: A4;
+  margin: 0;
 }

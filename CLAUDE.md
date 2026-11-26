@@ -64,7 +64,8 @@ No test suite yet. Verify UI changes in a browser at desktop (1440×900) and pho
   - Non-INR invoices: zero-rated export (LUT).
 - **TDS:** a percentage of the taxable value. It is not printed on the invoice. "After TDS" = taxable value − TDS, as in the Latch register (e.g. ₹50,000 − 10% = ₹45,000).
 - **Register columns** (`LI_<Mon>_<Year>.xlsx`, mirrored by the Invoices table and the export): Sl. No., Year, Month, Short Name, Billing Name, Address, GSTIN (NA if none), email, Invoice Name, Invoice Number, Invoice Date, Currency, Invoice Amount, Original Currency (taxable), GST, After TDS. Clients keep a short name (register) and a billing name + address (printed under Bill To).
-- **Invoice paper** follows the company's own bill: supplier block with PAN, state and optional CIN, Tax Invoice / number / date / GSTIN on the right, shaded Bill To with invoice date, customer GSTIN, place of supply and reverse charge, Tax Rate row, Payment Details, signature (stored in D1, never in the repo).
+- **Invoice paper** matches the company's Excel invoice line for line (the user asked for no extra fields such as place of supply or reverse charge): supplier block (name, address, email, website; phone/CIN only if set), Tax Invoice / number / date / GSTIN, Bill To with Invoice Date and Customer GSTIN, SL No. · Description · HSN/ SAC · Quantity · Rate · Amount, Subtotal, Tax Rate, Tax (with IGST or CGST + SGST noted), Total, Amount in words, Payment Details, signature (stored in D1, never in the repo). Amounts print as "₹ 3,00,000" (paise only when present).
+- The paper is exactly one A4 page (`@page { margin: 0 }`, fixed 1123 px height). Ligatures and tabular figures are off inside `.doc` so the PDF text layer keeps "Infinity" and the digits.
 
 ## Open items
 
