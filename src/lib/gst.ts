@@ -130,7 +130,8 @@ export function computeTotals(
   const tax = round2(cgst + sgst + igst);
   const total = round2(subtotal + tax);
   const tds = round2((subtotal * invoice.tdsRate) / 100);
-  return { mode, subtotal, cgst, sgst, igst, tax, total, tds, receivable: round2(total - tds) };
+  // As in the Latch register: After TDS = taxable value − TDS (GST is passed on, not income).
+  return { mode, subtotal, cgst, sgst, igst, tax, total, tds, receivable: round2(subtotal - tds) };
 }
 
 export const TAX_MODE_LABEL: Record<TaxMode, string> = {

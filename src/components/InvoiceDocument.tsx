@@ -24,48 +24,51 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
   return (
     <article className={`doc${focus ? ` doc-focus-${focus}` : ''}`}>
       <header className="doc-head">
-        <div className="doc-from">
-          <div className="doc-company">{company.name}</div>
-          <p>{company.address}</p>
-          <p>
-            {[company.email && `Email: ${company.email}`, company.phone && `Phone: ${company.phone}`, company.website].filter(Boolean).join('  ·  ')}
-          </p>
-          <p>
-            GSTIN <span className="mono">{company.gstin}</span>
-            {'  ·  '}PAN <span className="mono">{company.gstin.slice(2, 12)}</span>
-            {'  ·  '}State: {stateLabel(company.stateCode)}
-            {company.cin && (
-              <>
-                <br />
-                CIN <span className="mono">{company.cin}</span>
-              </>
-            )}
-          </p>
+        <div className="doc-brand">
+          <LatchSymbol size={46} color="#111311" title="Latch Infinity" />
+          <div className="doc-from">
+            <div className="doc-company">{company.name}</div>
+            <p>{company.address}</p>
+            <p>
+              {company.email && <>Email: {company.email}</>}
+              {company.phone && <>{company.email ? '  ·  ' : ''}Phone: {company.phone}</>}
+              {company.website && (
+                <>
+                  <br />
+                  Website: {company.website}
+                </>
+              )}
+            </p>
+            <p>
+              PAN <span className="mono">{company.gstin.slice(2, 12)}</span>
+              {'  ·  '}State: {stateLabel(company.stateCode)}
+              {company.cin && (
+                <>
+                  {'  ·  '}CIN <span className="mono">{company.cin}</span>
+                </>
+              )}
+            </p>
+          </div>
         </div>
-        <LatchSymbol size={46} color="#111311" title="Latch Infinity" />
+        <div className="doc-meta">
+          <h1>Tax Invoice</h1>
+          <div className="mono doc-meta-no">{invoice.number || '—'}</div>
+          <div>{longDate(invoice.date)}</div>
+          <div>
+            GSTIN: <span className="mono">{company.gstin}</span>
+          </div>
+        </div>
       </header>
-
-      <div className="doc-titlebar">
-        <h1>Tax Invoice</h1>
-        <dl>
-          <div>
-            <dt>Invoice No.</dt>
-            <dd className="mono">{invoice.number || '—'}</dd>
-          </div>
-          <div>
-            <dt>Invoice Date</dt>
-            <dd>{longDate(invoice.date)}</dd>
-          </div>
-        </dl>
-      </div>
 
       <section className="doc-parties doc-zone-client">
         <div>
-          <div className="doc-label">Bill To</div>
+          <div className="doc-label doc-billto">Bill To:</div>
           <strong>{client?.billingName || 'Your client'}</strong>
           <p>{client?.address || 'Pick a client to fill this in.'}</p>
         </div>
         <dl>
+          <dt>Invoice Date</dt>
+          <dd>{longDate(invoice.date)}</dd>
           <dt>Customer GSTIN</dt>
           <dd className="mono">{client ? client.gstin || 'Unregistered' : '—'}</dd>
           <dt>Place of Supply</dt>
@@ -109,6 +112,8 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
         <dl className="doc-totals">
           <dt>Subtotal</dt>
           <dd>{fmt(t.subtotal)}</dd>
+          <dt>Tax Rate</dt>
+          <dd>{t.mode === 'export' ? '0%' : `${rate}%`}</dd>
           {t.mode === 'intra' && (
             <>
               <dt>CGST @ {rate / 2}%</dt>
@@ -139,24 +144,24 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
       </p>
 
       <footer className="doc-foot">
-        <div>
+        <div className={company.bank.accountNumber ? 'doc-pay' : undefined}>
           {company.bank.accountNumber && (
             <>
               <div className="doc-label">Payment Details</div>
               <dl className="doc-bank">
-                <dt>Bank</dt>
+                <dt>Name of the Bank</dt>
                 <dd>{company.bank.bankName}</dd>
-                <dt>Branch</dt>
+                <dt>Branch Address</dt>
                 <dd>{company.bank.branch}</dd>
-                <dt>Account No.</dt>
+                <dt>Account Number</dt>
                 <dd className="mono">{company.bank.accountNumber}</dd>
                 <dt>Account Type</dt>
                 <dd>{company.bank.accountType}</dd>
-                <dt>Account Name</dt>
+                <dt>Name of the Account</dt>
                 <dd>{company.bank.accountName}</dd>
-                <dt>IFSC</dt>
+                <dt>IFSC Code</dt>
                 <dd className="mono">{company.bank.ifsc}</dd>
-                <dt>SWIFT</dt>
+                <dt>Swift Code</dt>
                 <dd className="mono">{company.bank.swift}</dd>
               </dl>
             </>

@@ -105,9 +105,10 @@ export function Invoices() {
                   </span>
                   <span className="reg-mid">
                     <span className="reg-names">
-                      <strong>{inv.title}</strong>
+                      <strong>{client?.name ?? '—'}</strong>
+                      {client?.billingName && client.billingName !== client.name && <span>{client.billingName}</span>}
                       <span>
-                        {client?.name ?? '—'} · {shortDate(inv.date)}
+                        {inv.title} · {shortDate(inv.date)}
                       </span>
                     </span>
                     <span className="reg-amount">{money(t.total, inv.currency)}</span>
@@ -115,7 +116,7 @@ export function Invoices() {
                   <span className="reg-foot">
                     <span>GST {money(t.tax, inv.currency)}</span>
                     <span>TDS {money(t.tds, inv.currency)}</span>
-                    <span>Lands {money(t.receivable, inv.currency)}</span>
+                    <span>After TDS {money(t.receivable, inv.currency)}</span>
                   </span>
                 </button>
               </li>
@@ -136,14 +137,18 @@ export function Invoices() {
             <table className="table table-dense">
               <thead>
                 <tr>
-                  <th>Invoice number</th>
-                  <th>Date</th>
-                  <th>Client / GSTIN</th>
+                  <th className="num">Sl.</th>
+                  <th>Short name</th>
+                  <th>Billing name</th>
+                  <th>GSTIN</th>
+                  <th>Email</th>
                   <th>Invoice name</th>
+                  <th>Invoice number</th>
+                  <th>Invoice date</th>
                   <th>Tax</th>
+                  <th className="num">Invoice amount</th>
                   <th className="num">Taxable</th>
                   <th className="num">GST</th>
-                  <th className="num">Invoice amount</th>
                   <th className="num">TDS</th>
                   <th className="num">After TDS</th>
                 </tr>
@@ -156,6 +161,16 @@ export function Invoices() {
                     style={{ '--i': i } as CSSProperties}
                     onClick={() => go(`/invoices/${inv.id}`)}
                   >
+                    <td className="num muted">{i + 1}</td>
+                    <td className="strong">{client?.name ?? '—'}</td>
+                    <td className="reg-wrap" title={client?.address || undefined}>
+                      {client?.billingName ?? '—'}
+                    </td>
+                    <td className="mono small">{client?.gstin || 'NA'}</td>
+                    <td className="small reg-email">{client?.email || '—'}</td>
+                    <td className="truncate" title={inv.title}>
+                      {inv.title}
+                    </td>
                     <td className="mono">
                       {inv.number}
                       {outOfOrder && (
@@ -164,20 +179,13 @@ export function Invoices() {
                         </span>
                       )}
                     </td>
-                    <td>{shortDate(inv.date)}</td>
-                    <td>
-                      {client?.name ?? '—'}
-                      <div className="mono small muted">{client?.gstin || 'Unregistered'}</div>
-                    </td>
-                    <td className="truncate" title={inv.title}>
-                      {inv.title}
-                    </td>
+                    <td className="nowrap">{shortDate(inv.date)}</td>
                     <td>
                       <TaxBadge mode={t.mode} />
                     </td>
+                    <td className="num strong">{money(t.total, inv.currency)}</td>
                     <td className="num">{money(t.subtotal, inv.currency)}</td>
                     <td className="num">{money(t.tax, inv.currency)}</td>
-                    <td className="num strong">{money(t.total, inv.currency)}</td>
                     <td className="num">{money(t.tds, inv.currency)}</td>
                     <td className="num">{money(t.receivable, inv.currency)}</td>
                   </tr>
@@ -185,10 +193,10 @@ export function Invoices() {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={5}>Total (INR, {inr.length} invoices)</td>
+                  <td colSpan={9}>Total (INR, {inr.length} invoices)</td>
+                  <td className="num strong">{money(total('total'))}</td>
                   <td className="num">{money(total('subtotal'))}</td>
                   <td className="num">{money(total('tax'))}</td>
-                  <td className="num strong">{money(total('total'))}</td>
                   <td className="num">{money(total('tds'))}</td>
                   <td className="num">{money(total('receivable'))}</td>
                 </tr>
@@ -198,8 +206,8 @@ export function Invoices() {
         )}
       </section>
       <p className="note">
-        After TDS = invoice amount − TDS ({company.defaultTdsRate}% of the taxable value by default): the amount the client
-        actually transfers.
+        After TDS = taxable value − TDS, as in the Excel register. TDS is {company.defaultTdsRate}% of the taxable value by default. Hover a
+        billing name to see the address.
       </p>
     </>
   );

@@ -67,7 +67,7 @@ export function InvoiceView({ id }: { id: string }) {
           <span className="mono strong">{invoice.number}</span>
           <TaxBadge mode={t.mode} />
           <span className="muted">
-            {client?.name} · TDS {money(t.tds, invoice.currency)} · lands {money(t.receivable, invoice.currency)}
+            {client?.name} · TDS {money(t.tds, invoice.currency)} · after TDS {money(t.receivable, invoice.currency)}
           </span>
         </div>
         <div className="page-actions">

@@ -723,7 +723,7 @@ function TaxStage({
           </span>
         </div>
         <div className="ledger-row ledger-net">
-          <span>Lands in the bank</span>
+          <span>After TDS (taxable − TDS)</span>
           <Amount value={totals.receivable} currency={cur} />
         </div>
       </section>

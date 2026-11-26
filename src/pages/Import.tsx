@@ -31,7 +31,7 @@ export function Import() {
 }
 
 function RegisterImport() {
-  const { invoices, clients, company, importRecords } = useStore();
+  const { invoices, clients, company, importRecords, saveClient } = useStore();
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [files, setFiles] = useState<string[]>([]);
   const [reading, setReading] = useState(false);
@@ -93,6 +93,7 @@ function RegisterImport() {
         ready.map((r) => r.invoice!),
         (n) => setSaving(n),
       );
+      plan.clientUpdates.forEach((c) => saveClient(c));
       setDone(result);
       setPlan(null);
     } catch (e) {
@@ -177,7 +178,8 @@ function RegisterImport() {
             </div>
             <p className="muted">
               From {files.join(', ')}.{' '}
-              {plan.newClients.length > 0 && `${plan.newClients.length} new client${plan.newClients.length === 1 ? '' : 's'} will be added (add their addresses later in Clients). `}
+              {plan.newClients.length > 0 && `${plan.newClients.length} new client${plan.newClients.length === 1 ? '' : 's'} will be added. `}
+              {plan.clientUpdates.length > 0 && `${plan.clientUpdates.length} existing client${plan.clientUpdates.length === 1 ? '' : 's'} will get their full name, address or email. `}
               Ready INR invoices total {money(inrTotal)}.
             </p>
             {plan.columns.map((c) => (

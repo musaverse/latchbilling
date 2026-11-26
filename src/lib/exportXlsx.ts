@@ -3,8 +3,9 @@ import { longDate, monthLabel } from './format';
 import type { Client, Company, Invoice } from './types';
 
 /**
- * Exports the register in the same column layout as LI_<Mon>_<Year>.xlsx,
- * with the GST split and TDS added as extra columns.
+ * Exports the register in the same column layout as LI_<Mon>_<Year>.xlsx
+ * (Short Name, Billing Name, Address, GSTIN, email, …, After TDS), with TDS and
+ * the GST split added at the end.
  */
 export async function exportRegister(
   invoices: Invoice[],
@@ -23,8 +24,11 @@ export async function exportRegister(
       'Sl. No.': idx + 1,
       Year: y,
       Month: new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' }),
-      Client: client?.name ?? '',
+      'Short Name': client?.name ?? '',
+      'Billing Name': client?.billingName ?? '',
+      Address: client?.address ?? '',
       GSTIN: client?.gstin || 'NA',
+      email: client?.email ?? '',
       'Invoice Name': inv.title,
       'Invoice Number': inv.number,
       'Invoice Date': longDate(inv.date),
@@ -32,22 +36,22 @@ export async function exportRegister(
       'Invoice Amount': t.total,
       'Original Currency': t.subtotal,
       GST: t.tax,
+      'After TDS': t.receivable,
+      TDS: t.tds,
       CGST: t.cgst,
       SGST: t.sgst,
       IGST: t.igst,
-      TDS: t.tds,
-      'After TDS': t.receivable,
     };
   });
 
   const sum = (k: keyof (typeof rows)[number]) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
   const totals: Record<string, string | number> = { 'Invoice Date': 'Total' };
-  for (const k of ['Invoice Amount', 'Original Currency', 'GST', 'CGST', 'SGST', 'IGST', 'TDS', 'After TDS'] as const) {
+  for (const k of ['Invoice Amount', 'Original Currency', 'GST', 'After TDS', 'TDS', 'CGST', 'SGST', 'IGST'] as const) {
     totals[k] = Math.round(sum(k) * 100) / 100;
   }
 
   const sheet = XLSX.utils.json_to_sheet([...rows, {}, totals]);
-  sheet['!cols'] = [6, 6, 6, 22, 18, 36, 16, 18, 9, 15, 17, 12, 12, 12, 12, 12, 14].map((wch) => ({ wch }));
+  sheet['!cols'] = [6, 6, 6, 18, 32, 48, 18, 28, 36, 16, 18, 9, 15, 17, 12, 14, 12, 12, 12, 12].map((wch) => ({ wch }));
 
   const name = monthKey ? `${monthLabel(monthKey, 'short')} Invoices` : 'All Invoices';
   const book = XLSX.utils.book_new();

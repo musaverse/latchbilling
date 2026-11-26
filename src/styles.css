@@ -1964,6 +1964,34 @@ textarea.input {
   justify-content: space-between;
   align-items: flex-start;
   gap: 32px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #111311;
+}
+.doc-brand {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.doc-meta {
+  text-align: right;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.doc-meta h1 {
+  margin: 0 0 6px;
+  font-size: 30px;
+  font-stretch: 125%;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.doc-meta-no {
+  font-size: 14px;
+}
+.doc-billto {
+  color: #111311;
+  font-weight: 500;
 }
 .doc-company {
   font-size: 13px;
@@ -2015,7 +2043,10 @@ textarea.input {
   display: flex;
   justify-content: space-between;
   gap: 32px;
-  padding: 24px 0;
+  margin: 22px 0 18px;
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: #f3f3ef;
 }
 .doc-parties > div {
   max-width: 400px;
@@ -2128,9 +2159,14 @@ textarea.input {
   align-items: flex-end;
   gap: 32px;
 }
+.doc-pay {
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: #f3f3ef;
+}
 .doc-bank {
   display: grid;
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 128px 1fr;
   gap: 3px 12px;
   max-width: 460px;
 }
@@ -2837,6 +2873,18 @@ textarea.input {
 .sig-box img {
   max-width: 180px;
   max-height: 70px;
+}
+.table td.reg-wrap {
+  min-width: 200px;
+  max-width: 280px;
+  white-space: normal;
+  line-height: 1.35;
+}
+.table td.reg-email {
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
 }
 .file-cards {
   list-style: none;

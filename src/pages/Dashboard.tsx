@@ -49,7 +49,7 @@ export function Dashboard() {
     ? [
         `${rows.length} invoice${rows.length === 1 ? '' : 's'} across ${clients} client${clients === 1 ? '' : 's'}.`,
         `${money(gst)} GST, split and filed-ready.`,
-        `${money(net)} lands after TDS.`,
+        `${money(net)} after TDS (taxable value − TDS).`,
       ]
     : ['Nothing latched yet this month.', 'Start with a client.', 'Numbers and GST take care of themselves.'];
   const lineIdx = useCycle(lines.length, 3200);
@@ -100,7 +100,7 @@ export function Dashboard() {
           { label: 'Taxable value', value: sum((r) => r.t.subtotal), hint: 'Before GST' },
           { label: 'GST collected', value: gst, hint: `${money(cgst + sgst)} CGST+SGST · ${money(igst)} IGST` },
           { label: 'TDS to be deducted', value: tds, hint: 'Claim it back on your return' },
-          { label: 'Expected in bank', value: net, hint: 'Invoice amount − TDS' },
+          { label: 'After TDS', value: net, hint: 'Taxable value − TDS' },
         ].map((s, i) => (
           <div className="stat" key={s.label} style={{ '--i': i } as CSSProperties}>
             <div className="stat-label">{s.label}</div>

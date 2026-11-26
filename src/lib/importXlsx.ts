@@ -22,13 +22,23 @@ type Field =
   | 'igst'
   | 'tds'
   | 'year'
-  | 'month';
+  | 'month'
+  | 'shortName'
+  | 'billingName'
+  | 'address'
+  | 'email'
+  | 'afterTds';
 
 /** Header names we recognise, lower-case with spaces and punctuation removed. */
 const SYNONYMS: Record<Field, string[]> = {
   number: ['invoicenumber', 'invoiceno', 'invno', 'invoicenum', 'invoice', 'billno', 'billnumber', 'invoiceid'],
   date: ['invoicedate', 'date', 'billdate', 'dateofinvoice', 'invdate'],
-  client: ['client', 'clientname', 'customer', 'customername', 'party', 'partyname', 'billedto', 'billto', 'company', 'name'],
+  client: ['client', 'clientname', 'customer', 'customername', 'party', 'partyname', 'company', 'name'],
+  shortName: ['shortname', 'short', 'clientshortname', 'alias', 'nickname'],
+  billingName: ['billingname', 'billto', 'billedto', 'legalname', 'clientlegalname', 'companyname', 'billtoname'],
+  address: ['address', 'billingaddress', 'clientaddress', 'billtoaddress'],
+  email: ['email', 'emailid', 'emailaddress', 'mail', 'clientemail'],
+  afterTds: ['aftertds', 'amountaftertds', 'netaftertds', 'receivable', 'netreceivable'],
   gstin: ['gstin', 'gstno', 'gstnumber', 'clientgstin', 'gstinuin', 'customergstin', 'gstinno'],
   title: ['invoicename', 'description', 'particulars', 'service', 'services', 'item', 'items', 'details', 'invoicetitle', 'work'],
   currency: ['currency', 'curr', 'ccy'],
@@ -59,7 +69,8 @@ function matchHeader(h: string): Field | null {
   if (n.includes('sgst') || n.includes('utgst')) return 'sgst';
   if (n.includes('igst')) return 'igst';
   if (n.includes('gstin')) return 'gstin';
-  if (n.includes('tds') && !n.includes('after')) return 'tds';
+  if (n.includes('after') && n.includes('tds')) return 'afterTds';
+  if (n.includes('tds')) return 'tds';
   if (n.includes('invoice') && (n.includes('no') || n.includes('number'))) return 'number';
   if (n.includes('taxable')) return 'taxable';
   return null;
@@ -91,6 +102,8 @@ export interface ImportPlan {
   rows: ImportRow[];
   /** Clients that do not exist yet and are needed by ready rows. */
   newClients: Client[];
+  /** Existing clients that get a better name, address, GSTIN or email from the sheet. */
+  clientUpdates: Client[];
   /** Sheets that had no recognisable invoice table. */
   skippedSheets: string[];
   /** Columns that were found, per sheet, for the "how we read it" note. */
@@ -195,6 +208,7 @@ export function planImport(
   const usedNumbers = new Set(existing.invoices.map((i) => i.number.trim().toUpperCase()));
   const seenInFile = new Set<string>();
   const newClients = new Map<string, Client>();
+  const clientUpdates = new Map<string, Client>();
   const byGstin = new Map(existing.clients.filter((c) => c.gstin).map((c) => [c.gstin.toUpperCase(), c]));
   const byName = new Map<string, Client>();
   for (const c of existing.clients) {
@@ -274,20 +288,39 @@ export function planImport(
       const { rate, exact } = currency === 'INR' && taxable > 0 ? snapRate((gst / taxable) * 100) : { rate: 0, exact: true };
       if (!exact) warnings.push(`GST works out to ${rate}%, which is not a standard rate.`);
 
-      const tdsAmt = parseAmount(get(row, 'tds'));
-      const tdsRate = tdsAmt && taxable > 0 ? round2((tdsAmt / taxable) * 100) : 0;
+      // TDS: its own column, or worked out from "After TDS" (= taxable value − TDS in the Latch register).
+      let tdsAmt = parseAmount(get(row, 'tds'));
+      const afterTds = parseAmount(get(row, 'afterTds'));
+      if (tdsAmt === null && afterTds !== null && taxable > 0) {
+        const fromTaxable = taxable - afterTds;
+        const fromTotal = (totalX ?? taxable + gst) - afterTds;
+        tdsAmt = fromTaxable >= 0 && fromTaxable <= taxable * 0.5 ? fromTaxable : fromTotal >= 0 && fromTotal <= taxable * 0.5 ? fromTotal : null;
+        if (tdsAmt === null) warnings.push('Could not work out TDS from "After TDS"; saved as 0%.');
+      }
+      let tdsRate = tdsAmt && taxable > 0 ? (tdsAmt / taxable) * 100 : 0;
+      tdsRate = [0, 1, 2, 5, 7.5, 10].find((r) => Math.abs(r - tdsRate) < 0.05) ?? round2(tdsRate);
 
-      // Client
+      // Client: short name for the register, the full billing name and address for the invoice.
       const gstinRaw = String(get(row, 'gstin') ?? '')
         .trim()
         .toUpperCase();
       const gstin = isValidGstin(gstinRaw) ? gstinRaw : '';
       if (gstinRaw && !gstin && !/^(NA|N\/A|NIL|-|URP|UNREGISTERED)$/i.test(gstinRaw)) warnings.push(`GSTIN "${gstinRaw}" is not valid; left blank.`);
-      const clientName = String(get(row, 'client') ?? '').trim();
-      if (!clientName && !gstin) errors.push('Client name is missing.');
+      const plain = (v: Cell) => decodeEntities(String(v ?? '')).replace(/\s+/g, ' ').trim();
+      const shortName = plain(get(row, 'shortName')) || plain(get(row, 'client')) || plain(get(row, 'billingName'));
+      const billingName = plain(get(row, 'billingName')) || plain(get(row, 'client')) || shortName;
+      const address = cleanAddress(String(get(row, 'address') ?? ''), billingName);
+      const email = plain(get(row, 'email')).toLowerCase();
+      if (/latch\s*infinity/i.test(billingName) || gstin === company.gstin.toUpperCase()) continue; // the company's own line
+      if (!shortName && !gstin) errors.push('Client name is missing.');
+      const clientName = shortName;
 
-      let client = (gstin && byGstin.get(gstin)) || (clientName && byName.get(norm(clientName))) || undefined;
-      const key = gstin || norm(clientName);
+      let client =
+        (gstin && (byGstin.get(gstin) ?? [...newClients.values()].find((c) => c.gstin === gstin))) ||
+        (billingName && byName.get(norm(billingName))) ||
+        (shortName && byName.get(norm(shortName))) ||
+        undefined;
+      const key = gstin || norm(billingName) || norm(shortName);
       let isNew = false;
       if (!client && key) {
         client = newClients.get(key);
@@ -300,16 +333,35 @@ export function planImport(
           }
           client = {
             id: newId('c'),
-            name: clientName || gstin,
-            billingName: clientName || gstin,
-            address: '',
+            name: shortName || billingName || gstin,
+            billingName: billingName || shortName || gstin,
+            address,
             gstin,
             stateCode: stateCode || company.stateCode,
-            email: '',
+            email,
           };
           newClients.set(key, client);
+          byName.set(norm(billingName), client);
+          byName.set(norm(shortName), client);
         }
         isNew = true;
+      } else if (client && existing.clients.some((c) => c.id === client!.id)) {
+        // Fill in what an earlier import left out (or got wrong, e.g. the GSTIN as its name).
+        const base = clientUpdates.get(client.id) ?? client;
+        const nameIsGstin = isValidGstin(base.name) || norm(base.name) === norm(base.gstin);
+        const next: Client = {
+          ...base,
+          name: nameIsGstin && shortName ? shortName : base.name,
+          billingName: (isValidGstin(base.billingName) || norm(base.billingName) === norm(base.name)) && billingName ? billingName : base.billingName,
+          address: base.address || address,
+          gstin: base.gstin || gstin,
+          email: base.email || email,
+        };
+        if (!base.gstin && gstin) next.stateCode = stateFromGstin(gstin) || base.stateCode;
+        if (JSON.stringify(next) !== JSON.stringify(client)) {
+          clientUpdates.set(client.id, next);
+          client = next;
+        }
       }
 
       // Duplicates
@@ -384,7 +436,38 @@ export function planImport(
   }
 
   const needed = new Set(rows.filter((r) => r.status === 'ready' && r.invoice).map((r) => r.invoice!.clientId));
-  return { rows, newClients: [...newClients.values()].filter((c) => needed.has(c.id)), skippedSheets, columns };
+  return {
+    rows,
+    newClients: [...newClients.values()].filter((c) => needed.has(c.id)),
+    clientUpdates: [...clientUpdates.values()],
+    skippedSheets,
+    columns,
+  };
+}
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') return String.fromCharCode(Number(e.slice(1)));
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/** One line, no HTML codes, and without the billing name repeated at the start. */
+export function cleanAddress(raw: string, billingName: string): string {
+  let a = decodeEntities(raw)
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/[\s,]+$/, ''))
+    .filter(Boolean)
+    .join(', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const name = billingName.trim().replace(/[.,\s]+$/, '');
+  if (name && a.toLowerCase().startsWith(name.toLowerCase())) {
+    a = a.slice(name.length).replace(/^[\s.,;:-]+/, '');
+  }
+  return a.replace(/^[\s.,;:-]+|[\s,]+$/g, '');
 }
 
 export const FIELD_LABEL: Record<Field, string> = {
@@ -403,4 +486,9 @@ export const FIELD_LABEL: Record<Field, string> = {
   tds: 'TDS',
   year: 'Year',
   month: 'Month',
+  shortName: 'Short name',
+  billingName: 'Billing name',
+  address: 'Address',
+  email: 'Email',
+  afterTds: 'After TDS',
 };
