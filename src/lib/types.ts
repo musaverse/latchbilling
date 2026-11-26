@@ -35,6 +35,11 @@ export interface Company {
   defaultHsn: string;
   footerNote: string;
   bank: BankDetails;
+  /** Optional extras for the letterhead (Companies Act): CIN and phone. */
+  cin?: string;
+  phone?: string;
+  /** Signature image as a PNG data URL, printed above the signatory line. */
+  signature?: string;
 }
 
 export interface Client {

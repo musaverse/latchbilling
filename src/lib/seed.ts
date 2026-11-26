@@ -17,6 +17,9 @@ export const DEFAULT_COMPANY: Company = {
   defaultTdsRate: 10,
   defaultHsn: '998361',
   footerNote: 'Thank you for your business!',
+  cin: '',
+  phone: '',
+  signature: '',
   // Left blank on purpose: enter the real details in Settings (never commit them).
   bank: {
     bankName: '',

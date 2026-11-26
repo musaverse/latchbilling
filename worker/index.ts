@@ -408,12 +408,13 @@ const EXTRACT_SCHEMA = {
     client: {
       type: 'object',
       properties: {
-        name: { type: ['string', 'null'] },
-        address: { type: ['string', 'null'] },
+        billingName: { type: ['string', 'null'], description: 'Full legal name exactly as in Bill To' },
+        shortName: { type: ['string', 'null'], description: 'Short name for the register, e.g. KIS' },
+        address: { type: ['string', 'null'], description: 'Bill To address without the name' },
         gstin: { type: ['string', 'null'] },
         email: { type: ['string', 'null'] },
       },
-      required: ['name', 'address', 'gstin', 'email'],
+      required: ['billingName', 'shortName', 'address', 'gstin', 'email'],
     },
     items: {
       type: 'array',
@@ -433,14 +434,21 @@ const EXTRACT_SCHEMA = {
     cgst: { type: ['number', 'null'] },
     sgst: { type: ['number', 'null'] },
     igst: { type: ['number', 'null'] },
+    taxTotal: { type: ['number', 'null'], description: 'Total tax amount when it is shown as one line' },
+    taxRate: { type: ['number', 'null'], description: 'GST rate in percent, e.g. 18' },
     total: { type: ['number', 'null'] },
   },
-  required: ['invoiceNumber', 'invoiceDate', 'currency', 'title', 'client', 'items', 'taxableValue', 'cgst', 'sgst', 'igst', 'total'],
+  required: ['invoiceNumber', 'invoiceDate', 'currency', 'title', 'client', 'items', 'taxableValue', 'cgst', 'sgst', 'igst', 'taxTotal', 'taxRate', 'total'],
 };
 
 const EXTRACT_PROMPT = `You read Indian GST tax invoices issued BY Latch Infinity Private Limited (GSTIN 29AAFCL7230F1ZI, Bengaluru) TO a client.
 Return only JSON matching the schema.
 - "client" is the buyer (Bill to / Billed to / Customer / To), never Latch Infinity itself.
+- The Bill To block often holds the name and address in one paragraph, e.g. "Kodaikanal International School, P.B. No. 25, Seven Roads Junction, Kodaikanal, Tamil Nadu, 624101, India".
+  client.billingName is the organisation's full legal name exactly as written there (keep its spelling); client.address is the rest of that block.
+- client.shortName is a short register name: if the file name starts with a short code (e.g. "KIS_Digital_Marketing_Oct.pdf" gives "KIS"), use it; otherwise the initials or the main word of the name.
+- Customer GSTIN may be labelled GSTIN, GSTN, GST No or Customer GSTN.
+- If tax is shown as one line ("Tax", "GST"), put that amount in taxTotal and leave cgst, sgst and igst null. taxRate is the percentage shown.
 - invoiceDate as YYYY-MM-DD. Indian dates are day first: 05/09/2026 is 5 September 2026.
 - Amounts are plain numbers without currency symbols or commas. CGST, SGST and IGST are tax AMOUNTS, not rates.
 - items are the line items of the invoice table; amount = quantity x rate before tax.

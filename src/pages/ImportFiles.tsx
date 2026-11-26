@@ -210,8 +210,9 @@ function FileCard({ entry, draft, included, onToggle, onRemove }: { entry: Entry
             <dt>Client</dt>
             <dd>
               {draft.client?.billingName ?? '—'}
+              {draft.client && draft.client.name !== draft.client.billingName && <em> · short name "{draft.client.name}"</em>}
               {draft.newClient && <em> · new client</em>}
-              {draft.clientUpdate && <em> · address/GSTIN added</em>}
+              {draft.clientUpdate && <em> · full name/address added</em>}
               {draft.client?.gstin && <span className="mono file-sub">{draft.client.gstin}</span>}
               {draft.client?.address && <span className="file-sub">{draft.client.address}</span>}
             </dd>

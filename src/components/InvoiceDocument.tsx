@@ -28,9 +28,18 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
           <div className="doc-company">{company.name}</div>
           <p>{company.address}</p>
           <p>
-            {[company.email, company.website].filter(Boolean).join('  ·  ')}
-            <br />
+            {[company.email && `Email: ${company.email}`, company.phone && `Phone: ${company.phone}`, company.website].filter(Boolean).join('  ·  ')}
+          </p>
+          <p>
             GSTIN <span className="mono">{company.gstin}</span>
+            {'  ·  '}PAN <span className="mono">{company.gstin.slice(2, 12)}</span>
+            {'  ·  '}State: {stateLabel(company.stateCode)}
+            {company.cin && (
+              <>
+                <br />
+                CIN <span className="mono">{company.cin}</span>
+              </>
+            )}
           </p>
         </div>
         <LatchSymbol size={46} color="#111311" title="Latch Infinity" />
@@ -61,6 +70,8 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
           <dd className="mono">{client ? client.gstin || 'Unregistered' : '—'}</dd>
           <dt>Place of Supply</dt>
           <dd>{client ? stateLabel(client.stateCode) : '—'}</dd>
+          <dt>Reverse Charge</dt>
+          <dd>No</dd>
         </dl>
       </section>
 
@@ -153,6 +164,7 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
         </div>
         <div className="doc-sign">
           <div className="doc-sign-for">For {company.name}</div>
+          {company.signature ? <img className="doc-sign-img" src={company.signature} alt="Signature" /> : <div className="doc-sign-space" />}
           <div className="doc-sign-line">{company.signatory}</div>
         </div>
       </footer>

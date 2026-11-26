@@ -86,6 +86,42 @@ export function Settings() {
             <Field label="Footer note">
               <input className="input" value={c.footerNote} onChange={(e) => set({ footerNote: e.target.value })} />
             </Field>
+            <Field label="CIN (optional)" hint="Corporate Identification Number, printed under the GSTIN.">
+              <input className="input mono" value={c.cin ?? ''} maxLength={21} onChange={(e) => set({ cin: e.target.value.toUpperCase() })} />
+            </Field>
+            <Field label="Phone (optional)">
+              <input className="input" value={c.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} />
+            </Field>
+            <div className="field field-wide">
+              <span className="field-label">Signature</span>
+              <div className="sig-row">
+                <div className="sig-box">{c.signature ? <img src={c.signature} alt="Signature" /> : <span className="muted">No signature yet</span>}</div>
+                <label className="btn">
+                  {c.signature ? 'Replace' : 'Upload'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      try {
+                        set({ signature: await signatureFromFile(f) });
+                      } catch (err) {
+                        alert(err instanceof Error ? err.message : String(err));
+                      }
+                    }}
+                  />
+                </label>
+                {c.signature && (
+                  <button className="btn btn-ghost danger" onClick={() => set({ signature: '' })}>
+                    Remove
+                  </button>
+                )}
+              </div>
+              <span className="field-hint">Printed above "{c.signatory}" on every invoice. A dark signature on white paper works best; the white is removed. Click Save after changing.</span>
+            </div>
           </div>
         </section>
 
@@ -171,4 +207,40 @@ export function Settings() {
       </div>
     </>
   );
+}
+
+/** Shrinks an uploaded signature, turns the paper transparent and returns a PNG data URL. */
+async function signatureFromFile(file: File): Promise<string> {
+  if (file.size > 5 * 1024 * 1024) throw new Error('That image is larger than 5 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Could not open that image.'));
+      i.src = url;
+    });
+    const scale = Math.min(1, 600 / img.width, 240 / img.height);
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h);
+    const px = data.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const lum = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
+      const ink = Math.max(0, Math.min(255, ((235 - lum) * 255) / 170));
+      px[i + 3] = Math.round((ink * px[i + 3]) / 255);
+      px[i] = 17;
+      px[i + 1] = 19;
+      px[i + 2] = 17;
+    }
+    ctx.putImageData(data, 0, 0);
+    return canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

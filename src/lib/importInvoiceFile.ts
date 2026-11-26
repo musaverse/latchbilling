@@ -8,12 +8,14 @@ export interface Extracted {
   invoiceDate: string | null;
   currency: string | null;
   title: string | null;
-  client: { name: string | null; address: string | null; gstin: string | null; email: string | null } | null;
+  client: { billingName: string | null; shortName: string | null; address: string | null; gstin: string | null; email: string | null } | null;
   items: { description: string; hsn: string | null; quantity: number | null; rate: number | null; amount: number | null }[] | null;
   taxableValue: number | null;
   cgst: number | null;
   sgst: number | null;
   igst: number | null;
+  taxTotal: number | null;
+  taxRate: number | null;
   total: number | null;
 }
 
@@ -97,7 +99,8 @@ export function draftFromExtract(
   const cg = num(x.cgst) ?? 0;
   const sg = num(x.sgst) ?? 0;
   const ig = num(x.igst) ?? 0;
-  const gst = round2(cg + sg + ig);
+  const split = round2(cg + sg + ig);
+  const gst = split > 0 ? split : round2(num(x.taxTotal) ?? ((num(x.taxRate) ?? 0) * subtotal) / 100);
   let taxRate = 0;
   if (currency === 'INR' && subtotal > 0) {
     const raw = (gst / subtotal) * 100;
@@ -106,40 +109,50 @@ export function draftFromExtract(
     if (snap === undefined) warnings.push(`GST works out to ${taxRate}%, which is not a standard rate.`);
   }
 
-  // Client
-  const name = (x.client?.name ?? '').trim();
-  const gstinRaw = (x.client?.gstin ?? '').trim().toUpperCase();
+  // Client: the full legal name and address from Bill To; a short name for the register.
+  const billingName = (x.client?.billingName ?? '').trim().replace(/[,\s]+$/, '');
+  const shortName = (x.client?.shortName ?? '').trim() || billingName;
+  const gstinRaw = (x.client?.gstin ?? '').trim().toUpperCase().replace(/\s/g, '');
   const gstin = isValidGstin(gstinRaw) ? gstinRaw : '';
   if (gstinRaw && !gstin) warnings.push(`GSTIN "${gstinRaw}" is not valid; left blank.`);
-  if (gstin === company.gstin.toUpperCase() || /latch\s*infinity/i.test(name)) {
+  if (gstin === company.gstin.toUpperCase() || /latch\s*infinity/i.test(billingName)) {
     errors.push('Could not tell the client apart from Latch Infinity on this invoice.');
   }
-  if (!name && !gstin) errors.push('No client name found.');
-  const address = (x.client?.address ?? '').trim();
+  if (!billingName && !gstin) errors.push('No client name found.');
+  const address = (x.client?.address ?? '').trim().replace(/^[,\s]+/, '');
+  if (!address) warnings.push('No client address found; add it in Clients.');
   const email = (x.client?.email ?? '').trim();
 
   const all = [...existing.clients, ...pending.clients];
-  let client = (gstin && all.find((c) => c.gstin.toUpperCase() === gstin)) || (name && all.find((c) => norm(c.name) === norm(name) || norm(c.billingName) === norm(name))) || undefined;
+  let client =
+    (gstin && all.find((c) => c.gstin.toUpperCase() === gstin)) ||
+    (billingName && all.find((c) => norm(c.billingName) === norm(billingName) || norm(c.name) === norm(billingName))) ||
+    (shortName && all.find((c) => norm(c.name) === norm(shortName))) ||
+    undefined;
   let newClient = false;
   let clientUpdate: Client | undefined;
-  if (!client && (name || gstin)) {
+  if (!client && (billingName || gstin)) {
     let stateCode = stateFromGstin(gstin);
     if (!stateCode && currency !== 'INR') stateCode = '96';
     if (!stateCode && ig > 0) {
       stateCode = '97';
       warnings.push('IGST charged but no GSTIN; state set to "Other territory". Fix it in Clients.');
     }
-    client = { id: id('c'), name: name || gstin, billingName: name || gstin, address, gstin, stateCode: stateCode || company.stateCode, email };
+    client = { id: id('c'), name: shortName || gstin, billingName: billingName || gstin, address, gstin, stateCode: stateCode || company.stateCode, email };
     newClient = true;
-  } else if (client && existing.clients.includes(client) && ((!client.address && address) || (!client.gstin && gstin))) {
-    clientUpdate = {
-      ...client,
+  } else if (client && existing.clients.includes(client)) {
+    // A client first seen in a register has only its short name: give it the proper Bill To details.
+    const shortOnly = !client.billingName || norm(client.billingName) === norm(client.name);
+    const better = {
+      billingName: shortOnly && billingName ? billingName : client.billingName,
       address: client.address || address,
       gstin: client.gstin || gstin,
-      stateCode: client.gstin ? client.stateCode : stateFromGstin(gstin) || client.stateCode,
       email: client.email || email,
     };
-    client = clientUpdate;
+    if (better.billingName !== client.billingName || better.address !== client.address || better.gstin !== client.gstin || better.email !== client.email) {
+      clientUpdate = { ...client, ...better, stateCode: client.gstin ? client.stateCode : stateFromGstin(better.gstin) || client.stateCode };
+      client = clientUpdate;
+    }
   }
 
   // Duplicates
