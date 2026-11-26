@@ -13,6 +13,8 @@
 
 export interface Env {
   DB: D1Database;
+  /** Cloudflare Workers AI: reads uploaded past invoices. Data stays inside Cloudflare. */
+  AI: Ai;
   /** Secret mixed into every PIN hash. Set with `wrangler secret put PIN_PEPPER`. */
   PIN_PEPPER?: string;
   /** e.g. latchinfinity.cloudflareaccess.com */
@@ -115,6 +117,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   if (path === '/api/import' && method === 'POST') return importData(req, env, me.email);
+  if (path === '/api/extract' && method === 'POST') return extractInvoice(req, env, me.email);
 
   throw new HttpError(404, 'Not found.');
 }
@@ -375,6 +378,117 @@ async function importData(req: Request, env: Env, by: string): Promise<Response>
   return json({ ok: true, added, skipped: stmts.length - 1 - added });
 }
 
+// ---------------------------------------------------------------------------
+// Reading a past invoice file (PDF, Excel, Word or photo) with Workers AI.
+// The file is converted to text and the fields are pulled out; nothing is
+// stored here. The browser shows the result for review before saving.
+
+const EXTRACT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const MAX_UPLOAD = 8 * 1024 * 1024;
+const UPLOAD_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+  csv: 'text/csv',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+};
+
+const EXTRACT_SCHEMA = {
+  type: 'object',
+  properties: {
+    invoiceNumber: { type: ['string', 'null'] },
+    invoiceDate: { type: ['string', 'null'], description: 'YYYY-MM-DD' },
+    currency: { type: ['string', 'null'], description: 'INR, USD, EUR, GBP, AED or SGD' },
+    title: { type: ['string', 'null'], description: 'Short name of the work, e.g. "Social media - Oct 2026"' },
+    client: {
+      type: 'object',
+      properties: {
+        name: { type: ['string', 'null'] },
+        address: { type: ['string', 'null'] },
+        gstin: { type: ['string', 'null'] },
+        email: { type: ['string', 'null'] },
+      },
+      required: ['name', 'address', 'gstin', 'email'],
+    },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          description: { type: 'string' },
+          hsn: { type: ['string', 'null'] },
+          quantity: { type: ['number', 'null'] },
+          rate: { type: ['number', 'null'] },
+          amount: { type: ['number', 'null'] },
+        },
+        required: ['description', 'hsn', 'quantity', 'rate', 'amount'],
+      },
+    },
+    taxableValue: { type: ['number', 'null'] },
+    cgst: { type: ['number', 'null'] },
+    sgst: { type: ['number', 'null'] },
+    igst: { type: ['number', 'null'] },
+    total: { type: ['number', 'null'] },
+  },
+  required: ['invoiceNumber', 'invoiceDate', 'currency', 'title', 'client', 'items', 'taxableValue', 'cgst', 'sgst', 'igst', 'total'],
+};
+
+const EXTRACT_PROMPT = `You read Indian GST tax invoices issued BY Latch Infinity Private Limited (GSTIN 29AAFCL7230F1ZI, Bengaluru) TO a client.
+Return only JSON matching the schema.
+- "client" is the buyer (Bill to / Billed to / Customer / To), never Latch Infinity itself.
+- invoiceDate as YYYY-MM-DD. Indian dates are day first: 05/09/2026 is 5 September 2026.
+- Amounts are plain numbers without currency symbols or commas. CGST, SGST and IGST are tax AMOUNTS, not rates.
+- items are the line items of the invoice table; amount = quantity x rate before tax.
+- title: a short name for the invoice, usually the main line item.
+- Use null for anything not on the invoice. Do not guess numbers.`;
+
+async function extractInvoice(req: Request, env: Env, by: string): Promise<Response> {
+  if (!env.AI) throw new HttpError(503, 'Reading invoice files is not set up yet.');
+  const len = Number(req.headers.get('Content-Length') ?? 0);
+  if (len > MAX_UPLOAD + 100_000) throw new HttpError(413, 'That file is larger than 8 MB.');
+  const form = await req.formData();
+  const file = form.get('file');
+  if (!file || typeof file === 'string') throw new HttpError(400, 'No file received.');
+  if (file.size > MAX_UPLOAD) throw new HttpError(413, 'That file is larger than 8 MB.');
+  const ext = (file.name.split('.').pop() ?? '').toLowerCase();
+  const mime = UPLOAD_TYPES[ext];
+  if (!mime) throw new HttpError(415, 'Use a PDF, Excel, Word or image file (PNG, JPG, WebP).');
+
+  const converted = await env.AI.toMarkdown({ name: file.name, blob: new Blob([await file.arrayBuffer()], { type: mime }) });
+  if (converted.format === 'error' || !converted.data.trim()) {
+    throw new HttpError(422, 'Could not read any text in this file. If it is a scan, try a clearer photo or the original PDF.');
+  }
+  const text = converted.data.slice(0, 20_000);
+
+  const out = (await env.AI.run(EXTRACT_MODEL, {
+    messages: [
+      { role: 'system', content: EXTRACT_PROMPT },
+      { role: 'user', content: `File name: ${file.name}\n\n${text}` },
+    ],
+    response_format: { type: 'json_schema', json_schema: EXTRACT_SCHEMA },
+    max_tokens: 2000,
+    temperature: 0,
+  } as never)) as { response?: unknown };
+
+  let data: unknown = out?.response;
+  if (typeof data === 'string') {
+    const m = data.match(/\{[\s\S]*\}/);
+    try {
+      data = m ? JSON.parse(m[0]) : null;
+    } catch {
+      data = null;
+    }
+  }
+  if (!isObject(data)) throw new HttpError(422, 'Could not find invoice details in this file.');
+  await audit(env, by, 'extract', 'file', file.name.slice(0, 120)).run();
+  return json({ file: file.name, data });
+}
+
 function audit(env: Env, email: string, action: string, entity: string, id: string | null): D1PreparedStatement {
   return env.DB.prepare('INSERT INTO audit (at, email, action, entity, entity_id) VALUES (?, ?, ?, ?, ?)').bind(now(), email, action, entity, id);
 }
@@ -423,7 +537,9 @@ function cookie(req: Request, name: string): string | null {
 function checkSameOrigin(req: Request, url: URL) {
   const origin = req.headers.get('Origin');
   if (!origin || origin !== url.origin) throw new HttpError(403, 'Request blocked.');
-  if (req.method !== 'DELETE' && !(req.headers.get('Content-Type') ?? '').startsWith('application/json')) {
+  const type = req.headers.get('Content-Type') ?? '';
+  const upload = url.pathname === '/api/extract' && type.startsWith('multipart/form-data');
+  if (req.method !== 'DELETE' && !upload && !type.startsWith('application/json')) {
     throw new HttpError(415, 'Request blocked.');
   }
 }

@@ -99,6 +99,11 @@ export function InvoiceView({ id }: { id: string }) {
           address and line details may be simpler than the original invoice.
         </p>
       )}
+      {invoice.source === 'file' && (
+        <p className="leftover no-print imported-note">
+          Read from your past invoice file ({invoice.importedFrom}). Compare it with the original once; use Edit to correct anything.
+        </p>
+      )}
       <div className={`doc-stage${fresh ? ' doc-arrive' : ''}`}>
         <FitPaper>
           <InvoiceDocument invoice={invoice} client={client} company={company} />

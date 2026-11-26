@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { PageHeader } from '../components/ui';
+import { FilesImport } from './ImportFiles';
 import { money } from '../lib/format';
 import { FIELD_LABEL, planImport, readWorkbooks, type ImportPlan, type ImportRow } from '../lib/importXlsx';
 import { go } from '../lib/router';
@@ -8,6 +9,28 @@ import { useStore } from '../lib/store';
 type Filter = 'all' | 'ready' | 'attention' | 'duplicate';
 
 export function Import() {
+  const [tab, setTab] = useState<'register' | 'files'>('register');
+  return (
+    <>
+      <PageHeader
+        intro="Import"
+        title="Bring in past invoices."
+        subtitle="From your monthly Excel registers, or from the invoices themselves (PDF, Excel or a photo). You check everything before it is saved."
+      />
+      <div className="import-filter import-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'register'} className={tab === 'register' ? 'on' : ''} onClick={() => setTab('register')}>
+          Monthly registers
+        </button>
+        <button role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>
+          Invoice files
+        </button>
+      </div>
+      {tab === 'register' ? <RegisterImport /> : <FilesImport />}
+    </>
+  );
+}
+
+function RegisterImport() {
   const { invoices, clients, company, importRecords } = useStore();
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [files, setFiles] = useState<string[]>([]);
@@ -81,12 +104,6 @@ export function Import() {
 
   return (
     <>
-      <PageHeader
-        intro="Import"
-        title="Bring in past invoices."
-        subtitle="Upload your old monthly registers (LI_Nov_2026.xlsx and similar). You check every row before anything is saved."
-      />
-
       {done && (
         <section className="card import-done">
           <h2 className="card-title">Saved to Cloudflare.</h2>

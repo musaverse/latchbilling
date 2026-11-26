@@ -17,6 +17,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  "ai": { "binding": "AI" },
   "vars": {
     "ACCESS_TEAM_DOMAIN": "latchinfinity.cloudflareaccess.com",
     "ACCESS_AUD": "80452438e4ec7cec112ba850f5cfdb910e604a612bff7c4e617f66e383e8d573"
