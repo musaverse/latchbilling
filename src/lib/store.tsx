@@ -30,6 +30,8 @@ interface Store extends AppData {
   moveLeftover: () => Promise<string>;
   discardLeftover: () => void;
   reload: () => Promise<void>;
+  /** Saves past invoices (and the clients they need) in batches; never overwrites. */
+  importRecords: (clients: Client[], invoices: Invoice[], onProgress?: (done: number) => void) => Promise<{ invoices: number; clients: number; skipped: number }>;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -151,6 +153,24 @@ export function StoreProvider({ me, children }: { me: Me; children: ReactNode })
         setLeftover(null);
       },
       reload,
+      importRecords: async (clients, invoices, onProgress) => {
+        type R = { added: number; skipped: number };
+        let addedClients = 0;
+        let addedInvoices = 0;
+        let skipped = 0;
+        if (clients.length) {
+          const r = await api<R>('/api/import', 'POST', { clients, invoices: [] });
+          addedClients += r.added;
+        }
+        for (let i = 0; i < invoices.length; i += 100) {
+          const r = await api<R>('/api/import', 'POST', { clients: [], invoices: invoices.slice(i, i + 100) });
+          addedInvoices += r.added;
+          skipped += r.skipped;
+          onProgress?.(Math.min(i + 100, invoices.length));
+        }
+        await reload();
+        return { invoices: addedInvoices, clients: addedClients, skipped };
+      },
     };
   }, [data, me, clientById, send, leftover, reload]);
 

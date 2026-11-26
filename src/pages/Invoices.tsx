@@ -38,6 +38,9 @@ export function Invoices() {
         subtitle="GST and TDS are worked out for you. Export gives the same columns as your monthly Excel."
         actions={
           <>
+            <button className="btn" onClick={() => go('/import')}>
+              Import past Excel
+            </button>
             <button
               className="btn"
               disabled={list.length === 0}
@@ -123,7 +126,11 @@ export function Invoices() {
 
       <section className="card card-flush reg-table">
         {rows.length === 0 ? (
-          <Empty title="Nothing latched here yet." />
+          <Empty title="Nothing latched here yet.">
+            <button className="btn" onClick={() => go('/import')}>
+              Import past invoices from Excel
+            </button>
+          </Empty>
         ) : (
           <div className="table-wrap">
             <table className="table table-dense">

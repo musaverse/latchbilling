@@ -75,6 +75,10 @@ export interface Invoice {
   tdsRate: number;
   notes: string;
   createdAt: string;
+  /** Set on invoices brought in from a past Excel register. */
+  source?: 'excel';
+  /** File, sheet and row the invoice was imported from. */
+  importedFrom?: string;
 }
 
 export interface AppData {

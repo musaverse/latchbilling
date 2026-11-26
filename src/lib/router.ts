@@ -7,7 +7,8 @@ export type Route =
   | { page: 'invoice'; id: string }
   | { page: 'invoice-edit'; id: string }
   | { page: 'clients' }
-  | { page: 'settings' };
+  | { page: 'settings' }
+  | { page: 'import' };
 
 function parse(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?');
@@ -21,6 +22,7 @@ function parse(hash: string): Route {
   }
   if (parts[0] === 'clients') return { page: 'clients' };
   if (parts[0] === 'settings') return { page: 'settings' };
+  if (parts[0] === 'import') return { page: 'import' };
   return { page: 'dashboard' };
 }
 

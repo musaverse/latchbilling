@@ -10,11 +10,12 @@ import { Dashboard } from './pages/Dashboard';
 import { Invoices } from './pages/Invoices';
 import { InvoiceView } from './pages/InvoiceView';
 import { Settings } from './pages/Settings';
+import { Import } from './pages/Import';
 import { signOut } from './pages/SignIn';
 
 const NAV: { href: string; label: string; match: Route['page'][]; icon: string }[] = [
   { href: '#/', label: 'Overview', match: ['dashboard'], icon: 'M3 15h5l2.5-5 3 8 2.5-5H21' },
-  { href: '#/invoices', label: 'Invoices', match: ['invoices', 'invoice'], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5' },
+  { href: '#/invoices', label: 'Invoices', match: ['invoices', 'invoice', 'import'], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5' },
   { href: '#/invoices/new', label: 'New invoice', match: ['invoice-new', 'invoice-edit'], icon: 'M12 5v14M5 12h14' },
   { href: '#/clients', label: 'Clients', match: ['clients'], icon: 'M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-1a4 4 0 0 0-3-3.87M15 4.13a3.5 3.5 0 0 1 0 6.75' },
   { href: '#/settings', label: 'Settings', match: ['settings'], icon: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6' },
@@ -28,6 +29,7 @@ const TITLES: Record<Route['page'], string> = {
   'invoice-edit': 'Edit invoice',
   clients: 'Clients',
   settings: 'Settings',
+  import: 'Import past invoices',
 };
 
 /** Phone tabs. The raised centre button starts a new invoice. */
@@ -55,6 +57,8 @@ function Page({ route }: { route: Route }) {
       return <Clients />;
     case 'settings':
       return <Settings />;
+    case 'import':
+      return <Import />;
     default:
       return <Dashboard />;
   }
