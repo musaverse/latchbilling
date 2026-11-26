@@ -37,35 +37,44 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
   return (
     <article className={`doc${focus ? ` doc-focus-${focus}` : ''}`}>
       <header className="doc-head">
-        <div className="doc-brand">
-          <LatchSymbol size={44} color="#333A32" title="Latch Infinity" />
-          <div className="doc-from">
+        <div className="doc-from">
+          <div className="doc-lockup">
+            <LatchSymbol size={34} color="#333A32" title="Latch Infinity" />
             <div className="doc-company">{company.name}</div>
-            <p>{company.address}</p>
-            {company.email && <p>email: {company.email}</p>}
-            {company.website && <p>website: {company.website}</p>}
-            {company.phone && <p>phone: {company.phone}</p>}
-            {company.cin && <p>CIN: {company.cin}</p>}
           </div>
+          <p>{company.address}</p>
+          <p>
+            {[company.email && `email: ${company.email}`, company.website && `website: ${company.website}`].filter(Boolean).join('   ·   ')}
+          </p>
+          {(company.phone || company.cin) && (
+            <p>{[company.phone && `phone: ${company.phone}`, company.cin && `CIN: ${company.cin}`].filter(Boolean).join('   ·   ')}</p>
+          )}
         </div>
         <div className="doc-meta">
           <h1>Tax Invoice</h1>
-          <p className="doc-meta-no">{invoice.number || '—'}</p>
-          <p>{longDate(invoice.date)}</p>
-          <p>GSTIN: {company.gstin}</p>
+          <dl>
+            <dt>Invoice No.</dt>
+            <dd>
+              <span className="doc-hl">{invoice.number || '—'}</span>
+            </dd>
+            <dt>Date</dt>
+            <dd>{longDate(invoice.date)}</dd>
+            <dt>GSTIN</dt>
+            <dd>{company.gstin}</dd>
+          </dl>
         </div>
       </header>
 
       <section className="doc-bill doc-zone-client">
         <div className="doc-bill-to">
-          <div className="doc-kicker">Bill To:</div>
+          <div className="doc-kicker">Bill To</div>
           <div className="doc-bill-name">{client?.billingName || 'Your client'}</div>
           <p>{client?.address || 'Pick a client to fill this in.'}</p>
         </div>
         <dl className="doc-bill-facts">
-          <dt>Invoice Date:</dt>
+          <dt>Invoice Date</dt>
           <dd>{longDate(invoice.date)}</dd>
-          <dt>Customer GSTIN:</dt>
+          <dt>Customer GSTIN</dt>
           <dd>{client ? client.gstin || 'NA' : '—'}</dd>
         </dl>
       </section>
@@ -111,10 +120,14 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
           </dt>
           <dd>{fmt(t.tax)}</dd>
           <dt className="grand">Total</dt>
-          <dd className="grand">{fmt(t.total)}</dd>
-          <dt className="words">Amount in words:</dt>
-          <dd className="words">{amountInWords(t.total, cur)}</dd>
+          <dd className="grand">
+            <span className="doc-hl doc-grand-v">{fmt(t.total)}</span>
+          </dd>
         </dl>
+      </section>
+      <section className="doc-words doc-zone-totals">
+        <span className="doc-kicker">Amount in words</span>
+        <span>{amountInWords(t.total, cur)}</span>
       </section>
 
       <footer className="doc-foot">

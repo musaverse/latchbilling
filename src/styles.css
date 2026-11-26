@@ -1983,117 +1983,137 @@ textarea.input {
   color: #b9bcb6;
 }
 
-/* Header: supplier left, Tax Invoice right */
+/* Header: letterhead (logo + name) left, document facts right */
 .doc-head {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 28px;
-  padding-bottom: 20px;
-  border-bottom: 2px solid #333a32;
+  gap: 32px;
 }
-.doc-brand {
+.doc-lockup {
   display: flex;
-  gap: 14px;
-  align-items: flex-start;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 .doc-company {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  margin-bottom: 4px;
+  letter-spacing: -0.005em;
 }
 .doc-from p {
-  color: #4b504a;
+  color: #5f645e;
+  font-size: 11.5px;
   max-width: 360px;
+  margin-left: 46px !important;
 }
 .doc-meta {
   text-align: right;
   white-space: nowrap;
 }
 .doc-meta h1 {
-  font-size: 26px;
+  font-size: 30px;
   font-stretch: 125%;
   font-weight: 400;
-  line-height: 1.05;
-  margin-bottom: 8px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  margin-bottom: 14px;
 }
-.doc-meta p {
-  color: #4b504a;
+.doc-meta dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  gap: 3px 14px;
 }
-.doc-meta .doc-meta-no {
-  display: inline-block;
-  margin-bottom: 4px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: #b1f7bb;
-  color: #1b1e1a;
+.doc-meta dt {
+  color: #8a8e88;
+  font-size: 11px;
+  line-height: 18px;
+}
+.doc-meta dd {
+  font-weight: 500;
+}
+.doc-hl {
   font-weight: 600;
-  letter-spacing: 0.02em;
+  padding: 0 2px;
+  box-shadow: inset 0 -0.42em 0 #b1f7bb;
+}
+.doc-kicker {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8a8e88;
+  margin-bottom: 6px;
 }
 
-/* Bill To */
+/* Bill To: no box, a fine rule above */
 .doc-bill {
   display: flex;
   justify-content: space-between;
-  gap: 28px;
-  margin: 20px 0;
-  padding: 16px 18px;
-  border-radius: 10px;
-  background: #f3f4f0;
+  gap: 32px;
+  margin: 30px 0 26px;
+  padding-top: 20px;
+  border-top: 1px solid #333a32;
 }
 .doc-bill-to {
-  max-width: 420px;
+  max-width: 430px;
 }
 .doc-bill-name {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 .doc-bill-to p {
-  color: #4b504a;
+  color: #5f645e;
 }
 .doc-bill-facts {
   display: grid;
   grid-template-columns: auto auto;
-  gap: 4px 10px;
+  gap: 3px 14px;
   align-content: start;
   white-space: nowrap;
+  padding-top: 18px;
 }
 .doc-bill-facts dt {
-  color: #5d6a5b;
+  color: #8a8e88;
+  font-size: 11px;
+  line-height: 18px;
   text-align: right;
 }
 .doc-bill-facts dd {
   font-weight: 500;
+  text-align: right;
 }
 
-/* Items */
+/* Items: open table, header as small caps over a strong rule */
 .doc-items {
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+  border-collapse: collapse;
 }
 .doc-items th {
-  background: #333a32;
-  color: #fff;
-  font-weight: 500;
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8a8e88;
   text-align: left;
-  padding: 9px 10px;
+  padding: 0 8px 9px;
+  border-bottom: 1.5px solid #333a32;
   white-space: nowrap;
 }
-.doc-items th + th {
-  box-shadow: -1px 0 0 #333a32;
+.doc-items th:first-child,
+.doc-items td:first-child {
+  padding-left: 0;
 }
-.doc-items th:first-child {
-  border-radius: 8px 0 0 8px;
-}
-.doc-items th:last-child {
-  border-radius: 0 8px 8px 0;
+.doc-items th:last-child,
+.doc-items td:last-child {
+  padding-right: 0;
 }
 .doc-items td {
-  padding: 11px 10px;
-  border-bottom: 1px solid #e4e5df;
+  padding: 13px 8px;
+  border-bottom: 1px solid #e6e7e1;
   vertical-align: top;
 }
 .doc-items .num {
@@ -2101,46 +2121,43 @@ textarea.input {
   white-space: nowrap;
 }
 .doc-items .c-sl {
-  width: 64px;
+  width: 58px;
   white-space: nowrap;
+  color: #8a8e88;
 }
 .doc-items .c-mid {
   text-align: center;
   white-space: nowrap;
 }
 
-/* Totals */
+/* Totals: a quiet column of figures ending in a strong Total */
 .doc-summary {
   display: flex;
   justify-content: space-between;
-  gap: 28px;
-  margin-top: 18px;
+  gap: 32px;
+  margin-top: 16px;
 }
 .doc-thanks {
-  padding-top: 6px;
+  padding-top: 7px;
 }
 .doc-thanks-line {
-  font-weight: 600;
+  font-weight: 500;
 }
 .doc-notes {
   margin-top: 6px !important;
-  color: #4b504a;
+  color: #5f645e;
   max-width: 300px;
 }
 .doc-totals {
   display: grid;
-  grid-template-columns: 150px 170px;
-  border: 1px solid #e4e5df;
-  border-radius: 10px;
-  overflow: hidden;
+  grid-template-columns: 150px 150px;
 }
 .doc-totals dt,
 .doc-totals dd {
-  padding: 7px 12px;
-  border-bottom: 1px solid #e4e5df;
+  padding: 6px 0;
 }
 .doc-totals dt {
-  color: #4b504a;
+  color: #5f645e;
 }
 .doc-totals dd {
   text-align: right;
@@ -2151,55 +2168,50 @@ textarea.input {
   font-size: 10.5px;
 }
 .doc-totals .grand {
-  background: #333a32;
-  color: #fff;
-  font-weight: 600;
-  font-size: 13.5px;
-  border-bottom: 0;
-}
-.doc-totals dd.grand {
-  color: #b1f7bb;
-}
-.doc-totals .words {
-  border-bottom: 0;
-  background: #f3f4f0;
-  font-size: 11px;
-}
-.doc-totals dt.words {
-  font-weight: 600;
+  margin-top: 8px;
+  padding: 12px 0 10px;
+  border-top: 1.5px solid #333a32;
   color: #1b1e1a;
+  font-size: 13px;
+  font-weight: 600;
 }
-.doc-totals dd.words {
-  text-align: left;
-  white-space: normal;
+.doc-grand-v {
+  font-size: 20px;
+  font-stretch: 112%;
+  line-height: 1.1;
+}
+.doc-words {
+  align-self: flex-end;
+  width: 320px;
+  text-wrap: balance;
+  margin-top: 4px;
+  text-align: right;
+  color: #1b1e1a;
+  font-size: 11.5px;
 }
 
-/* Payment details and signature */
+/* Footer: payment details and signature, no boxes */
 .doc-foot {
   margin-top: auto;
-  padding-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e6e7e1;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 28px;
-}
-.doc-pay {
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: #f3f4f0;
+  gap: 32px;
 }
 .doc-bank {
   display: grid;
-  grid-template-columns: 136px minmax(0, 290px);
+  grid-template-columns: 128px minmax(0, 300px);
   gap: 2px 10px;
+  font-size: 11.5px;
 }
 .doc-bank dt {
-  color: #5d6a5b;
+  color: #8a8e88;
 }
 .doc-sign {
   text-align: center;
   min-width: 190px;
-  padding-bottom: 4px;
 }
 .doc-sign-space {
   height: 56px;
@@ -2214,6 +2226,7 @@ textarea.input {
 .doc-sign-line {
   border-top: 1px solid #333a32;
   padding-top: 6px;
+  font-size: 11.5px;
 }
 .doc-band {
   position: relative;
