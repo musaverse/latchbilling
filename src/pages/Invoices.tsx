@@ -5,6 +5,7 @@ import { computeTotals, sequenceConflicts } from '../lib/gst';
 import { money, monthKey, monthLabel, shortDate } from '../lib/format';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
+import type { Currency } from '../lib/types';
 
 /** The invoice register: the web version of LI_<Mon>_<Year>.xlsx. */
 export function Invoices() {
@@ -134,71 +135,90 @@ export function Invoices() {
           </Empty>
         ) : (
           <div className="table-wrap">
-            <table className="table table-dense">
+            <table className="table reg-grid">
+              <colgroup>
+                <col className="rg-sl" />
+                <col className="rg-client" />
+                <col className="rg-inv" />
+                <col className="rg-date" />
+                <col />
+                <col className="rg-after" />
+              </colgroup>
               <thead>
                 <tr>
-                  <th className="num">Sl.</th>
-                  <th>Short name</th>
-                  <th>Billing name</th>
-                  <th>GSTIN</th>
-                  <th>Email</th>
-                  <th>Invoice name</th>
-                  <th>Invoice number</th>
-                  <th>Invoice date</th>
-                  <th>Tax</th>
-                  <th className="num">Invoice amount</th>
-                  <th className="num">Taxable</th>
-                  <th className="num">GST</th>
-                  <th className="num">TDS</th>
+                  <th>#</th>
+                  <th>Client</th>
+                  <th>Invoice</th>
+                  <th>Date · Tax</th>
+                  <th className="num">Amount</th>
                   <th className="num">After TDS</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ inv, client, t, outOfOrder }, i) => (
-                  <tr
-                    key={inv.id}
-                    className="clickable row-in"
-                    style={{ '--i': i } as CSSProperties}
-                    onClick={() => go(`/invoices/${inv.id}`)}
-                  >
-                    <td className="num muted">{i + 1}</td>
-                    <td className="strong">{client?.name ?? '—'}</td>
-                    <td className="reg-wrap" title={client?.address || undefined}>
-                      {client?.billingName ?? '—'}
-                    </td>
-                    <td className="mono small">{client?.gstin || 'NA'}</td>
-                    <td className="small reg-email">{client?.email || '—'}</td>
-                    <td className="truncate" title={inv.title}>
-                      {inv.title}
-                    </td>
-                    <td className="mono">
-                      {inv.number}
-                      {outOfOrder && (
-                        <span className="flag" title="Number is out of date order with another invoice this financial year">
-                          !
+                {rows.map(({ inv, client, t, outOfOrder }, i) => {
+                  const contact = [client?.gstin || 'NA', client?.email].filter(Boolean).join(' · ');
+                  return (
+                    <tr
+                      key={inv.id}
+                      className="clickable row-in"
+                      style={{ '--i': i } as CSSProperties}
+                      onClick={() => go(`/invoices/${inv.id}`)}
+                    >
+                      <td className="muted">{i + 1}</td>
+                      <td>
+                        <span className="rg-main">{client?.name ?? '—'}</span>
+                        {client?.billingName && client.billingName !== client.name && (
+                          <span className="rg-sub" title={[client.billingName, client.address].filter(Boolean).join('\n')}>
+                            {client.billingName}
+                          </span>
+                        )}
+                        <span className="rg-sub mono" title={contact}>
+                          {contact}
                         </span>
-                      )}
-                    </td>
-                    <td className="nowrap">{shortDate(inv.date)}</td>
-                    <td>
-                      <TaxBadge mode={t.mode} />
-                    </td>
-                    <td className="num strong">{money(t.total, inv.currency)}</td>
-                    <td className="num">{money(t.subtotal, inv.currency)}</td>
-                    <td className="num">{money(t.tax, inv.currency)}</td>
-                    <td className="num">{money(t.tds, inv.currency)}</td>
-                    <td className="num">{money(t.receivable, inv.currency)}</td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        <span className="rg-main mono">
+                          {inv.number}
+                          {outOfOrder && (
+                            <span className="flag" title="Number is out of date order with another invoice this financial year">
+                              !
+                            </span>
+                          )}
+                        </span>
+                        <span className="rg-sub" title={inv.title}>
+                          {inv.title}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="rg-date">{shortDate(inv.date)}</span>
+                        <TaxBadge mode={t.mode} />
+                      </td>
+                      <td className="num">
+                        <span className="rg-main">{amt(t.total, inv.currency)}</span>
+                        <span className="rg-sub">Taxable {amt(t.subtotal, inv.currency)}</span>
+                        <span className="rg-sub">GST {amt(t.tax, inv.currency)}</span>
+                      </td>
+                      <td className="num">
+                        <span className="rg-main">{amt(t.receivable, inv.currency)}</span>
+                        <span className="rg-sub">TDS {amt(t.tds, inv.currency)}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={9}>Total (INR, {inr.length} invoices)</td>
-                  <td className="num strong">{money(total('total'))}</td>
-                  <td className="num">{money(total('subtotal'))}</td>
-                  <td className="num">{money(total('tax'))}</td>
-                  <td className="num">{money(total('tds'))}</td>
-                  <td className="num">{money(total('receivable'))}</td>
+                  <td />
+                  <td colSpan={3}>Total (INR, {inr.length} invoices)</td>
+                  <td className="num">
+                    <span className="rg-main">{amt(total('total'))}</span>
+                    <span className="rg-sub">Taxable {amt(total('subtotal'))}</span>
+                    <span className="rg-sub">GST {amt(total('tax'))}</span>
+                  </td>
+                  <td className="num">
+                    <span className="rg-main">{amt(total('receivable'))}</span>
+                    <span className="rg-sub">TDS {amt(total('tds'))}</span>
+                  </td>
                 </tr>
               </tfoot>
             </table>
@@ -207,8 +227,15 @@ export function Invoices() {
       </section>
       <p className="note">
         After TDS = taxable value − TDS, as in the Excel register. TDS is {company.defaultTdsRate}% of the taxable value by default. Hover a
-        billing name to see the address.
+        billing name to see the full name and address.
       </p>
     </>
   );
+}
+
+/** ₹2,36,000 — paise only when there are any, so the register stays narrow. */
+function amt(n: number, currency: Currency = 'INR'): string {
+  const whole = Math.abs(n - Math.round(n)) < 0.005;
+  const v = new Intl.NumberFormat('en-IN', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(n || 0);
+  return currency === 'INR' ? `₹${v}` : `${currency} ${v}`;
 }

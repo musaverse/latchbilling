@@ -2919,6 +2919,76 @@ textarea.input {
 .nowrap {
   white-space: nowrap;
 }
+/* Register on wide screens: six columns with stacked details, no sideways scrolling */
+.reg-grid {
+  table-layout: fixed;
+  width: 100%;
+}
+.reg-grid col.rg-sl {
+  width: 44px;
+}
+.reg-grid col.rg-client {
+  width: 28%;
+}
+.reg-grid col.rg-inv {
+  width: 22%;
+}
+.reg-grid col.rg-date {
+  width: 124px;
+}
+.reg-grid col.rg-after {
+  width: 150px;
+}
+/* Figures are never cut short; names and titles shorten instead. */
+.reg-grid td.num .rg-main,
+.reg-grid td.num .rg-sub {
+  overflow: visible;
+  text-overflow: clip;
+}
+.reg-grid th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.reg-grid td {
+  vertical-align: top;
+  white-space: normal;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.reg-grid .rg-main {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reg-grid .rg-sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reg-grid .rg-sub.mono {
+  font-size: 12px;
+}
+.reg-grid .rg-date {
+  display: block;
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+.reg-grid .badge {
+  white-space: nowrap;
+}
+.reg-grid tfoot .rg-sub {
+  color: #b9c2b7;
+}
+.reg-grid tfoot .rg-main {
+  color: var(--mint);
+}
 .file-cards {
   list-style: none;
   margin: 0;
