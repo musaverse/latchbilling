@@ -93,17 +93,6 @@ export function InvoiceView({ id }: { id: string }) {
           </button>
         </div>
       </div>
-      {invoice.source === 'excel' && (
-        <p className="leftover no-print imported-note">
-          Imported from your past Excel register ({invoice.importedFrom}). The paper below is rebuilt from the register row, so the client
-          address and line details may be simpler than the original invoice.
-        </p>
-      )}
-      {invoice.source === 'file' && (
-        <p className="leftover no-print imported-note">
-          Read from your past invoice file ({invoice.importedFrom}). Compare it with the original once; use Edit to correct anything.
-        </p>
-      )}
       <div className={`doc-stage${fresh ? ' doc-arrive' : ''}`}>
         <FitPaper>
           <InvoiceDocument invoice={invoice} client={client} company={company} />
