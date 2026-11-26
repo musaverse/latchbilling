@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { seedData } from './seed';
+import { DEMO_BANK_NAME, DEMO_CLIENT_IDS, DEMO_INVOICE_IDS, seedData } from './seed';
 import type { AppData, Client, Company, Invoice } from './types';
 
 /**
@@ -14,10 +14,16 @@ function load(): AppData {
     if (raw) {
       const data = JSON.parse(raw) as AppData;
       const seed = seedData();
-      return { ...data, company: { ...seed.company, ...data.company, bank: { ...seed.company.bank, ...data.company?.bank } } };
+      // Drop the fictional records and placeholder bank left by the old demo.
+      const bank = data.company?.bank?.bankName === DEMO_BANK_NAME ? seed.company.bank : { ...seed.company.bank, ...data.company?.bank };
+      return {
+        company: { ...seed.company, ...data.company, bank },
+        clients: (data.clients ?? []).filter((c) => !DEMO_CLIENT_IDS.includes(c.id)),
+        invoices: (data.invoices ?? []).filter((i) => !DEMO_INVOICE_IDS.includes(i.id)),
+      };
     }
   } catch {
-    /* fall through to sample data */
+    /* fall through to an empty start */
   }
   return seedData();
 }
@@ -28,7 +34,7 @@ interface Store extends AppData {
   saveClient: (client: Client) => void;
   deleteClient: (id: string) => boolean;
   saveCompany: (company: Company) => void;
-  resetSampleData: () => void;
+  clearAllData: () => void;
   clientById: (id: string) => Client | undefined;
 }
 
@@ -68,7 +74,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
       saveCompany: (company) => setData((d) => ({ ...d, company })),
-      resetSampleData: () => setData(seedData()),
+      clearAllData: () => setData((d) => ({ ...d, clients: [], invoices: [] })),
     }),
     [data, clientById],
   );

@@ -4,11 +4,13 @@ GST invoicing web app for Latch Infinity Private Limited (Bengaluru, GSTIN 29AAF
 
 ## Status
 
-- **Front-end prototype.** All data lives in the browser's localStorage (`src/lib/store.tsx`, key `latchbilling.v1`), seeded from `src/lib/seed.ts`.
+- **Front-end prototype.** All data lives in the browser's localStorage (`src/lib/store.tsx`, key `latchbilling.v1`). A fresh browser starts empty (`src/lib/seed.ts` holds only the company defaults); `store.tsx` strips the records left by the old public demo.
 - **No backend yet.** A database comes next; swapping `store.tsx` for API calls should be the only change the pages need.
-- **Live demo:** https://musaverse.github.io/latchbilling/
-  - Deployed by `.github/workflows/deploy.yml` on every push to `main`.
-  - The demo is public. Keep fictional clients and placeholder bank details in `seed.ts`; never commit the real SBI account or real client data.
+- **Live app:** https://latch-billing.data-3c4.workers.dev
+  - Cloudflare Workers Builds (Worker `latch-billing`) redeploys on every push to `main`. Build command `npm run build`; deploy command `npx wrangler deploy --name latch-billing --assets ./dist --compatibility-date 2026-11-20`; build variable `NODE_VERSION=22`.
+  - Login is Cloudflare Access (Zero Trust) in front of the Worker, configured in the dashboard, not in code.
+  - The repo is not the place for business data: never commit the real SBI account or real client data. Bank details are entered in Settings.
+  - The old GitHub Pages demo workflow was removed.
 
 ## Commands
 
@@ -23,7 +25,7 @@ No test suite yet. Verify UI changes in a browser at desktop (1440×900) and pho
 ## Stack and layout
 
 - React 19, TypeScript and Vite. No router or UI library.
-- Hash routes live in `src/lib/router.ts`; `vite.config.ts` uses `base: './'` for GitHub Pages.
+- Hash routes live in `src/lib/router.ts`; `vite.config.ts` uses `base: './'` so the build works at any address.
 - `src/lib/`: types, GST rules (`gst.ts`), amount in words (`words.ts`), formatting, Excel export, motion hooks.
 - `src/components/`:
   - `Brand.tsx`: symbol, lines, climb and nest SVG devices.

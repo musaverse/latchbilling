@@ -129,23 +129,27 @@ export function InvoiceDocument({ invoice, client, company, focus }: Props) {
 
       <footer className="doc-foot">
         <div>
-          <div className="doc-label">Payment Details</div>
-          <dl className="doc-bank">
-            <dt>Bank</dt>
-            <dd>{company.bank.bankName}</dd>
-            <dt>Branch</dt>
-            <dd>{company.bank.branch}</dd>
-            <dt>Account No.</dt>
-            <dd className="mono">{company.bank.accountNumber}</dd>
-            <dt>Account Type</dt>
-            <dd>{company.bank.accountType}</dd>
-            <dt>Account Name</dt>
-            <dd>{company.bank.accountName}</dd>
-            <dt>IFSC</dt>
-            <dd className="mono">{company.bank.ifsc}</dd>
-            <dt>SWIFT</dt>
-            <dd className="mono">{company.bank.swift}</dd>
-          </dl>
+          {company.bank.accountNumber && (
+            <>
+              <div className="doc-label">Payment Details</div>
+              <dl className="doc-bank">
+                <dt>Bank</dt>
+                <dd>{company.bank.bankName}</dd>
+                <dt>Branch</dt>
+                <dd>{company.bank.branch}</dd>
+                <dt>Account No.</dt>
+                <dd className="mono">{company.bank.accountNumber}</dd>
+                <dt>Account Type</dt>
+                <dd>{company.bank.accountType}</dd>
+                <dt>Account Name</dt>
+                <dd>{company.bank.accountName}</dd>
+                <dt>IFSC</dt>
+                <dd className="mono">{company.bank.ifsc}</dd>
+                <dt>SWIFT</dt>
+                <dd className="mono">{company.bank.swift}</dd>
+              </dl>
+            </>
+          )}
         </div>
         <div className="doc-sign">
           <div className="doc-sign-for">For {company.name}</div>

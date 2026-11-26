@@ -100,7 +100,7 @@ export function Composer({ id, from, clientId }: Props) {
 
   const others = invoices.filter((i) => i.id !== draft.id);
   const keepNumber = existing && fyCode(existing.date) === fyCode(draft.date);
-  const seq = keepNumber ? existing.seq : nextSeq(others, draft.date || todayIso());
+  const seq = keepNumber ? existing.seq : nextSeq(others, draft.date || todayIso(), company);
   const number = keepNumber ? existing.number : formatInvoiceNumber(company, draft.date || todayIso(), seq);
   const preview: Invoice = { ...draft, seq, number };
   const client = clientById(draft.clientId);

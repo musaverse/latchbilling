@@ -68,9 +68,10 @@ export function formatInvoiceNumber(company: Company, isoDate: string, seq: numb
   return `${fyCode(isoDate)}${company.numberPrefix}${String(seq).padStart(company.numberDigits, '0')}`;
 }
 
-export function nextSeq(invoices: Invoice[], isoDate: string): number {
+export function nextSeq(invoices: Invoice[], isoDate: string, company?: Pick<Company, 'startSeq' | 'startFy'>): number {
   const fy = fyCode(isoDate);
-  return invoices.filter((i) => fyCode(i.date) === fy).reduce((max, i) => Math.max(max, i.seq), 0) + 1;
+  const floor = company && company.startFy === fy ? Math.max(0, (company.startSeq || 1) - 1) : 0;
+  return invoices.filter((i) => fyCode(i.date) === fy).reduce((max, i) => Math.max(max, i.seq), floor) + 1;
 }
 
 /**

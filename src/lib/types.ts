@@ -24,6 +24,12 @@ export interface Company {
   /** Middle part of the invoice number: 2627 + INLI + 00036. */
   numberPrefix: string;
   numberDigits: number;
+  /**
+   * Running number to continue from in financial year `startFy`, so the app
+   * can pick up where the Excel register left off. Ignored in other years.
+   */
+  startSeq: number;
+  startFy: string;
   defaultTaxRate: number;
   defaultTdsRate: number;
   defaultHsn: string;

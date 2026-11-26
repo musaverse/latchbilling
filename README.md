@@ -9,9 +9,9 @@ GST invoicing and invoice register for Latch Infinity Private Limited. It replac
 | Client address and GSTIN retyped each time | **Clients**: saved once |
 | Company and bank details in the template | **Settings** |
 
-> **Status: front-end prototype.** Data is saved in the browser (localStorage) and starts with the Nov 2026 sample invoices. A database comes next. Swapping `src/lib/store.tsx` for API calls is the only change the pages need.
+> **Status: front-end prototype.** Data is saved in the browser (localStorage) and starts empty: add clients in **Clients**, and bank details and the starting invoice number in **Settings**. A database comes next. Swapping `src/lib/store.tsx` for API calls is the only change the pages need.
 
-**Live demo:** https://musaverse.github.io/latchbilling/ (redeployed on every push to `main`). The demo uses fictional clients and placeholder bank details. Each person's changes stay in their own browser.
+**Live app:** https://latch-billing.data-3c4.workers.dev, on Cloudflare Workers (static assets). Workers Builds redeploys it on every push to `main`. Sign-in is handled by Cloudflare Access (email one-time code) in front of the app. Each person's data stays in their own browser until the database is added.
 
 ## Run it
 

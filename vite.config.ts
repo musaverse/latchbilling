@@ -3,7 +3,6 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
-  // Relative asset paths, so the build works at any address
-  // (GitHub Pages serves it from /latchbilling/).
+  // Relative asset paths, so the build works at any address.
   base: './',
 });

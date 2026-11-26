@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Field, PageHeader } from '../components/ui';
-import { STATES, formatInvoiceNumber, isValidGstin, stateFromGstin } from '../lib/gst';
+import { STATES, formatInvoiceNumber, fyCode, isValidGstin, nextSeq, stateFromGstin } from '../lib/gst';
 import { todayIso } from '../lib/format';
 import { useStore } from '../lib/store';
 import type { BankDetails, Company } from '../lib/types';
 
 export function Settings() {
-  const { company, saveCompany, resetSampleData } = useStore();
+  const { company, invoices, saveCompany, clearAllData } = useStore();
   const [c, setC] = useState<Company>(company);
   const [saved, setSaved] = useState(false);
   const set = (patch: Partial<Company>) => {
@@ -15,6 +15,9 @@ export function Settings() {
   };
   const setBank = (patch: Partial<BankDetails>) => set({ bank: { ...c.bank, ...patch } });
   const gstinBad = !isValidGstin(c.gstin);
+  const today = todayIso();
+  const thisFy = fyCode(today);
+  const startSeq = c.startFy === thisFy ? c.startSeq : 1;
 
   return (
     <>
@@ -115,7 +118,7 @@ export function Settings() {
         <section className="card">
           <h2 className="card-title">Numbering &amp; defaults</h2>
           <div className="grid-2">
-            <Field label="Number prefix" hint={`Next number looks like ${formatInvoiceNumber(c, todayIso(), 38)}`}>
+            <Field label="Number prefix" hint={`Next number will be ${formatInvoiceNumber(c, today, nextSeq(invoices, today, c))}`}>
               <input className="input mono" value={c.numberPrefix} onChange={(e) => set({ numberPrefix: e.target.value.toUpperCase() })} />
             </Field>
             <Field label="Digits in running number">
@@ -126,6 +129,15 @@ export function Settings() {
                 max={8}
                 value={c.numberDigits}
                 onChange={(e) => set({ numberDigits: Number(e.target.value) })}
+              />
+            </Field>
+            <Field label="Start numbering from" hint="This financial year only. Enter the number after the last invoice in your Excel register.">
+              <input
+                className="input"
+                type="number"
+                min={1}
+                value={startSeq}
+                onChange={(e) => set({ startSeq: Math.max(1, Math.floor(Number(e.target.value)) || 1), startFy: thisFy })}
               />
             </Field>
             <Field label="Default GST rate (%)">
@@ -141,22 +153,22 @@ export function Settings() {
         </section>
 
         <section className="card card-muted">
-          <h2 className="card-title">Prototype data</h2>
+          <h2 className="card-title">Data on this device</h2>
           <p className="muted">
-            This prototype saves everything in this browser only. Resetting brings back the Nov 2026 sample invoices and
-            removes anything you've added.
+            Invoices and clients are saved in this browser only. Clearing removes every invoice and client here; company,
+            bank and numbering details stay.
           </p>
           <button
             className="btn danger"
             onClick={() => {
-              if (confirm('Reset to the sample data? Everything you added will be removed.')) {
-                resetSampleData();
+              if (confirm('Delete every invoice and client saved in this browser? This cannot be undone.')) {
+                clearAllData();
                 location.hash = '/';
                 location.reload();
               }
             }}
           >
-            Reset sample data
+            Clear all invoices and clients
           </button>
         </section>
       </div>
