@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "latchbilling",
-      "database_id": "DATABASE_ID",
+      "database_id": "6433e811-98df-400a-9c75-1d347cb903e7",
       "migrations_dir": "migrations"
     }
   ],
