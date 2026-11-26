@@ -36,7 +36,7 @@ function RegisterImport() {
   const [files, setFiles] = useState<string[]>([]);
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState<number | null>(null);
-  const [done, setDone] = useState<{ invoices: number; clients: number; skipped: number } | null>(null);
+  const [done, setDone] = useState<{ invoices: number; clients: number; skipped: number; updated: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const input = useRef<HTMLInputElement>(null);
@@ -84,17 +84,19 @@ function RegisterImport() {
   );
 
   const save = async () => {
-    if (!plan || !ready.length) return;
+    if (!plan || (!ready.length && !plan.clientUpdates.length)) return;
     setSaving(0);
     setError(null);
     try {
-      const result = await importRecords(
-        plan.newClients,
-        ready.map((r) => r.invoice!),
-        (n) => setSaving(n),
-      );
+      const result = ready.length
+        ? await importRecords(
+            plan.newClients,
+            ready.map((r) => r.invoice!),
+            (n) => setSaving(n),
+          )
+        : { invoices: 0, clients: 0, skipped: 0 };
       plan.clientUpdates.forEach((c) => saveClient(c));
-      setDone(result);
+      setDone({ ...result, updated: plan.clientUpdates.length });
       setPlan(null);
     } catch (e) {
       setError(`Not saved: ${e instanceof Error ? e.message : String(e)}. Nothing was lost; you can try again.`);
@@ -111,6 +113,7 @@ function RegisterImport() {
           <p>
             {done.invoices} invoice{done.invoices === 1 ? '' : 's'}
             {done.clients ? ` and ${done.clients} new client${done.clients === 1 ? '' : 's'}` : ''} added
+            {done.updated ? `; ${done.updated} client${done.updated === 1 ? '' : 's'} updated with full name, address and email` : ''}
             {done.skipped ? `; ${done.skipped} were already there and left unchanged` : ''}. Past invoices now count in the register, Overview
             totals and Excel exports, and new invoice numbers continue after them.
           </p>
@@ -189,8 +192,12 @@ function RegisterImport() {
             ))}
             {plan.skippedSheets.length > 0 && <p className="field-hint">No invoice table found in: {plan.skippedSheets.join(', ')}.</p>}
             <div className="row-actions">
-              <button className="btn btn-primary" disabled={!counts.ready || saving !== null} onClick={() => void save()}>
-                {saving !== null ? `Saving… ${saving}/${counts.ready}` : `Save ${counts.ready} invoice${counts.ready === 1 ? '' : 's'} to Cloudflare`}
+              <button className="btn btn-primary" disabled={(!counts.ready && !plan.clientUpdates.length) || saving !== null} onClick={() => void save()}>
+                {saving !== null
+                  ? `Saving… ${saving}/${counts.ready}`
+                  : counts.ready
+                    ? `Save ${counts.ready} invoice${counts.ready === 1 ? '' : 's'} to Cloudflare`
+                    : `Update ${plan.clientUpdates.length} client${plan.clientUpdates.length === 1 ? '' : 's'}`}
               </button>
               <button className="btn btn-ghost" disabled={saving !== null} onClick={() => (setPlan(null), setFiles([]))}>
                 Cancel

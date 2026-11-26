@@ -457,6 +457,7 @@ function decodeEntities(s: string): string {
 /** One line, no HTML codes, and without the billing name repeated at the start. */
 export function cleanAddress(raw: string, billingName: string): string {
   let a = decodeEntities(raw)
+    .replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f]/g, ' ')
     .split(/\r?\n/)
     .map((l) => l.trim().replace(/[\s,]+$/, ''))
     .filter(Boolean)
