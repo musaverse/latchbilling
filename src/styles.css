@@ -4204,10 +4204,10 @@ textarea.input {
   display: table;
 }
 .flow-in strong {
-  box-shadow: inset 0 -0.18em 0 rgba(46, 125, 179, 0.35);
+  box-shadow: inset 0 -0.2em 0 #b1f7bb;
 }
 .flow-out strong {
-  box-shadow: inset 0 -0.18em 0 rgba(217, 122, 58, 0.35);
+  box-shadow: inset 0 -0.2em 0 #d8ccff;
 }
 .flow-net {
   background: var(--deep);
@@ -4429,4 +4429,470 @@ textarea.input {
   color: #e8f0e6;
   font-size: 13.5px;
   box-shadow: 0 20px 40px -16px rgba(17, 19, 17, 0.6);
+}
+
+/* ---- Overview: the Deep canvas ------------------------------------------ */
+.ov-stage {
+  --ov-ink: #e8f0e6;
+  --ov-dim: #a3ae9f;
+  --ov-faint: #7d8a7a;
+  --ov-rule: rgba(232, 240, 230, 0.1);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 28px 32px 26px;
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(177, 247, 187, 0.08), transparent 55%),
+    radial-gradient(90% 80% at 0% 100%, rgba(196, 178, 255, 0.06), transparent 60%),
+    var(--deep);
+  color: var(--ov-ink);
+  box-shadow: 0 30px 60px -36px rgba(17, 19, 17, 0.55);
+}
+.ov-stage + .ov-stage {
+  margin-top: 16px;
+}
+.ov-lines {
+  position: absolute;
+  top: -40px;
+  right: -60px;
+  width: 760px;
+  max-width: 70%;
+  opacity: 0.22;
+  z-index: -1;
+  pointer-events: none;
+}
+.ov-lines svg {
+  width: 100%;
+  height: auto;
+}
+.ov-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ov-intro {
+  margin: 0;
+  color: var(--ov-dim);
+  font-size: 13px;
+}
+.ov-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ov-actions .input-dark {
+  height: 40px;
+}
+.ov-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 28px;
+  margin: 26px 0 8px;
+}
+.ov-kicker {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ov-dim);
+}
+.ov-net {
+  margin: 0;
+  font-size: clamp(44px, 6.2vw, 76px);
+  line-height: 0.98;
+  font-weight: 400;
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.ov-sub {
+  margin: 12px 0 0;
+  color: var(--ov-ink);
+  font-size: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.ov-delta {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  background: rgba(232, 240, 230, 0.08);
+  color: var(--ov-ink);
+}
+.ov-delta.up {
+  color: var(--mint);
+}
+.ov-delta.down {
+  color: #c4b2ff;
+}
+.ov-kpis {
+  display: flex;
+  gap: 10px;
+}
+.ov-kpi {
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  padding: 14px 16px 12px;
+  border-radius: 16px;
+  background: rgba(232, 240, 230, 0.05);
+  border: 1px solid var(--ov-rule);
+  backdrop-filter: blur(6px);
+}
+.ov-kpi small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ov-dim);
+}
+.ov-kpi-num {
+  font-size: 21px;
+  font-stretch: 112%;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ov-kpi .spark {
+  margin-top: 6px;
+}
+.ov-kpi-ring {
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 12px;
+}
+.ov-kpi-ring .ov-kpi-num {
+  color: var(--mint);
+}
+.ov-ring-arc {
+  transition: stroke-dasharray 0.9s var(--ease);
+}
+.sw-in,
+.sw-out,
+.sw-kept {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #b1f7bb;
+}
+.sw-out {
+  background: #c4b2ff;
+}
+.sw-kept {
+  background: linear-gradient(90deg, rgba(177, 247, 187, 0.35), #b1f7bb);
+}
+.ov-flow {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ov-rule);
+}
+.ov-flow-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ov-flow-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 400;
+  font-stretch: 125%;
+  color: #fff;
+}
+.ov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--ov-dim);
+}
+.ov-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ov-hint {
+  color: var(--ov-faint);
+}
+.ov-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--ov-faint);
+}
+.mflow,
+.ftrend {
+  position: relative;
+}
+.mflow svg,
+.ftrend svg {
+  display: block;
+  overflow: visible;
+}
+.mflow-band {
+  transition: opacity 0.25s;
+  cursor: pointer;
+  animation: flow-in 0.9s var(--ease) both;
+}
+.mflow-band.dim {
+  opacity: 0.25;
+}
+@keyframes flow-in {
+  from {
+    opacity: 0;
+  }
+}
+.mflow-label {
+  font-size: 12.5px;
+  fill: var(--ov-ink);
+}
+.mflow-label.kept {
+  fill: var(--mint);
+  font-weight: 600;
+}
+.mflow-guide {
+  fill: none;
+  stroke: rgba(232, 240, 230, 0.3);
+  stroke-width: 1;
+}
+.mflow-value {
+  font-size: 11.5px;
+  fill: var(--ov-dim);
+}
+.mflow-center {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: var(--ov-dim);
+}
+.mflow-tip,
+.ftrend-tip {
+  position: absolute;
+  pointer-events: none;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(20, 24, 20, 0.92);
+  border: 1px solid var(--ov-rule);
+  color: var(--ov-ink);
+  font-size: 12.5px;
+  box-shadow: 0 16px 30px -14px rgba(0, 0, 0, 0.6);
+}
+.mflow-tip {
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  min-width: 190px;
+}
+.mflow-tip b {
+  font-size: 18px;
+  font-weight: 500;
+  color: #fff;
+}
+.mflow-tip small {
+  color: var(--ov-dim);
+}
+.flow-empty {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--ov-dim);
+}
+.ftrend-grid {
+  stroke: var(--ov-rule);
+}
+.ftrend-axis {
+  font-size: 11px;
+  fill: var(--ov-faint);
+}
+.ftrend-axis.on {
+  fill: #fff;
+  font-weight: 600;
+}
+.ftrend-cross {
+  stroke: rgba(232, 240, 230, 0.35);
+  stroke-width: 1;
+}
+.ftrend-line {
+  animation: flow-in 0.9s var(--ease) both;
+}
+.ftrend-end {
+  font-size: 12px;
+  font-weight: 600;
+}
+.ftrend-end.in {
+  fill: var(--mint);
+}
+.ftrend-end.out {
+  fill: #c4b2ff;
+}
+.ftrend-tip {
+  top: 0;
+  width: 200px;
+  display: grid;
+  gap: 3px;
+}
+.ftrend-tip strong {
+  color: #fff;
+  font-weight: 500;
+}
+.ftrend-tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ftrend-tip b {
+  margin-left: auto;
+  font-weight: 500;
+  color: #fff;
+}
+.ftrend-tip .net {
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ov-rule);
+}
+.ftrend-tip .net b {
+  color: var(--mint);
+}
+.ov-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1.2fr;
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+.ov-grid .card {
+  margin: 0;
+}
+.ov-dates {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.ov-dates li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ov-dates li:last-child {
+  border-bottom: 0;
+}
+.ov-dates b {
+  display: block;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.ov-dates small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.ov-dates strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ov-day {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--deep);
+  color: var(--mint);
+  font-size: 20px;
+  font-stretch: 112%;
+  line-height: 1;
+}
+.ov-day small {
+  color: #aeb8ab;
+  font-size: 10.5px;
+  margin-top: -6px;
+}
+.ov-day-soft {
+  background: var(--mint-soft);
+  color: var(--deep);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ov-day-soft small {
+  color: var(--ink-3);
+  margin-top: -2px;
+}
+.ov-recent .feed-item {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.ov-recent .badge {
+  display: none;
+}
+@media (max-width: 1180px) {
+  .ov-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ov-recent {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  .ov-stage {
+    padding: 20px 16px 18px;
+    border-radius: 20px;
+  }
+  .ov-kpis {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ov-kpi {
+    min-width: 0;
+  }
+  .ov-kpi-ring {
+    grid-column: 1 / -1;
+  }
+  .ov-kpi .spark {
+    width: 100%;
+  }
+  .ov-kpi-num {
+    font-size: 18px;
+  }
+  .ov-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-lines {
+    max-width: 120%;
+    right: -120px;
+  }
+  .ov-actions {
+    width: 100%;
+  }
+  .ov-actions .input-dark {
+    flex: 1 1 100%;
+  }
+  .ov-actions .btn {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mflow-band,
+  .ftrend-line,
+  .ov-ring-arc {
+    animation: none;
+    transition: none;
+  }
 }
