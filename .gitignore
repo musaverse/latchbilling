@@ -7,3 +7,4 @@ dist
 # Cloudflare local state and dev secrets
 .wrangler
 .dev.vars*
+dist-demo

@@ -91,3 +91,57 @@ export interface AppData {
   clients: Client[];
   invoices: Invoice[];
 }
+
+/** Who the company pays. Employees get a salary; consultants a fee. */
+export type PayeeKind = 'employee' | 'consultant' | 'vendor' | 'landlord' | 'other';
+
+export interface Payee {
+  id: string;
+  kind: PayeeKind;
+  name: string;
+  /** Role or what they supply, e.g. "Designer" or "Printing". */
+  role: string;
+  pan: string;
+  gstin: string;
+  email: string;
+  phone: string;
+  /** Monthly salary, fee or rent; 0 when it varies. */
+  monthlyAmount: number;
+  /** TDS usually deducted, in percent, and the section (194J, 194C, 194-I, 192…). */
+  tdsRate: number;
+  tdsSection: string;
+  bankName: string;
+  accountNumber: string;
+  ifsc: string;
+  /** Joined / started on, yyyy-mm-dd. */
+  since: string;
+  active: boolean;
+}
+
+export type PaymentCategory = 'salary' | 'consultant' | 'product' | 'service' | 'rent' | 'welfare' | 'travel' | 'misc';
+export type PaymentMode = 'bank' | 'upi' | 'card' | 'cash' | 'cheque';
+
+/** One payment out of the company. */
+export interface Payment {
+  id: string;
+  /** Paid on (or due on), yyyy-mm-dd. */
+  date: string;
+  category: PaymentCategory;
+  /** Saved payee, or '' for a one-off payee named in payeeName. */
+  payeeId: string;
+  payeeName: string;
+  description: string;
+  /** The bill or salary amount before TDS, including any GST. */
+  amount: number;
+  /** GST included in amount (input credit on a GST bill). */
+  gst: number;
+  /** TDS deducted and kept back for the government. */
+  tds: number;
+  mode: PaymentMode;
+  /** UTR, cheque number or note. */
+  reference: string;
+  status: 'paid' | 'due';
+  /** The month the payment is for, yyyy-mm (salary for October paid in November). */
+  forMonth: string;
+  createdAt: string;
+}

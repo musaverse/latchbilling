@@ -1,0 +1,168 @@
+import { useState } from 'react';
+import { Field } from './ui';
+import { CATEGORIES, KINDS, MODES, PRIVATE_CATEGORIES, netPaid } from '../lib/payments';
+import { inr, todayIso, uid } from '../lib/format';
+import type { Payee, Payment, PaymentCategory } from '../lib/types';
+
+interface Props {
+  initial?: Payment;
+  payees: Payee[];
+  owner: boolean;
+  onSave: (p: Payment) => void;
+  onCancel: () => void;
+}
+
+const blank = (category: PaymentCategory): Payment => ({
+  id: uid(),
+  date: todayIso(),
+  category,
+  payeeId: '',
+  payeeName: '',
+  description: '',
+  amount: 0,
+  gst: 0,
+  tds: 0,
+  mode: 'bank',
+  reference: '',
+  status: 'paid',
+  forMonth: todayIso().slice(0, 7),
+  createdAt: new Date().toISOString(),
+});
+
+export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props) {
+  const categories = CATEGORIES.filter((c) => owner || !PRIVATE_CATEGORIES.includes(c.key));
+  const [p, setP] = useState<Payment>(initial ?? blank(categories.find((c) => c.key === 'service')?.key ?? categories[0].key));
+  const [tried, setTried] = useState(false);
+  const set = (patch: Partial<Payment>) => setP((x) => ({ ...x, ...patch }));
+
+  // Payees that fit the chosen category come first.
+  const fitting = payees.filter((x) => x.active && KINDS.find((k) => k.key === x.kind)?.category === p.category);
+  const others = payees.filter((x) => x.active && !fitting.includes(x));
+
+  const choosePayee = (id: string) => {
+    const payee = payees.find((x) => x.id === id);
+    if (!payee) return set({ payeeId: '', payeeName: '' });
+    const amount = p.amount || payee.monthlyAmount || 0;
+    set({ payeeId: id, payeeName: payee.name, amount, tds: Math.round((amount * payee.tdsRate) / 100) });
+  };
+
+  const errors = { payee: !p.payeeId && !p.payeeName.trim(), amount: !(p.amount > 0), date: !p.date, gst: p.gst < 0 || p.gst > p.amount, tds: p.tds < 0 || p.tds > p.amount };
+  const valid = !Object.values(errors).some(Boolean);
+  const num = (v: string) => Math.max(0, Number(v) || 0);
+  const tdsFor = (amount: number) => {
+    const payee = payees.find((x) => x.id === p.payeeId);
+    return payee ? Math.round(((amount - (p.gst || 0)) * payee.tdsRate) / 100) : p.tds;
+  };
+
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setTried(true);
+        if (valid) onSave({ ...p, payeeName: p.payeeId ? (payees.find((x) => x.id === p.payeeId)?.name ?? p.payeeName) : p.payeeName.trim() });
+      }}
+    >
+      <div className="grid-2">
+        <Field label="Category">
+          <select className="input" value={p.category} onChange={(e) => set({ category: e.target.value as PaymentCategory })} autoFocus>
+            {categories.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Paid to">
+          <select className={`input${tried && errors.payee ? ' invalid' : ''}`} value={p.payeeId} onChange={(e) => choosePayee(e.target.value)}>
+            <option value="">Someone else (type below)</option>
+            {fitting.length > 0 && (
+              <optgroup label="Suggested">
+                {fitting.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                    {x.role ? ` · ${x.role}` : ''}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {others.length > 0 && (
+              <optgroup label="All payees">
+                {others.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </Field>
+        {!p.payeeId && (
+          <Field label="Payee name" hint="For one-off payments, e.g. a cab company or a shop" wide>
+            <input className={`input${tried && errors.payee ? ' invalid' : ''}`} value={p.payeeName} onChange={(e) => set({ payeeName: e.target.value })} />
+          </Field>
+        )}
+        <Field label="What for" wide>
+          <input className="input" value={p.description} placeholder="e.g. Salary for Nov 2026, brochure printing" onChange={(e) => set({ description: e.target.value })} />
+        </Field>
+        <Field label="Amount (₹)" hint="The bill or salary amount, including any GST, before TDS">
+          <input
+            className={`input num${tried && errors.amount ? ' invalid' : ''}`}
+            type="number"
+            min={0}
+            step="0.01"
+            value={p.amount || ''}
+            onChange={(e) => {
+              const amount = num(e.target.value);
+              set({ amount, tds: tdsFor(amount) });
+            }}
+          />
+        </Field>
+        <Field label="GST in this bill (₹)" hint="Only for bills with GST: this is your input credit">
+          <input className={`input num${tried && errors.gst ? ' invalid' : ''}`} type="number" min={0} step="0.01" value={p.gst || ''} onChange={(e) => set({ gst: num(e.target.value) })} />
+        </Field>
+        <Field label="TDS deducted (₹)" hint="Kept back and paid to the government by the 7th of next month">
+          <input className={`input num${tried && errors.tds ? ' invalid' : ''}`} type="number" min={0} step="0.01" value={p.tds || ''} onChange={(e) => set({ tds: num(e.target.value) })} />
+        </Field>
+        <Field label="Leaves the bank" hint="Amount − TDS">
+          <div className="input input-readonly">{inr(netPaid(p))}</div>
+        </Field>
+        <Field label="Status">
+          <div className="seg">
+            {(['paid', 'due'] as const).map((s) => (
+              <button type="button" key={s} className={p.status === s ? 'on' : ''} onClick={() => set({ status: s })}>
+                {s === 'paid' ? 'Paid' : 'Still to pay'}
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label={p.status === 'paid' ? 'Paid on' : 'Due on'}>
+          <input className={`input${tried && errors.date ? ' invalid' : ''}`} type="date" value={p.date} onChange={(e) => set({ date: e.target.value })} />
+        </Field>
+        <Field label="For the month of" hint="e.g. October salary paid in November">
+          <input className="input" type="month" value={p.forMonth} onChange={(e) => set({ forMonth: e.target.value })} />
+        </Field>
+        <Field label="Paid by">
+          <select className="input" value={p.mode} onChange={(e) => set({ mode: e.target.value as Payment['mode'] })}>
+            {MODES.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Reference" hint="UTR, cheque number or a note" wide>
+          <input className="input" value={p.reference} onChange={(e) => set({ reference: e.target.value })} />
+        </Field>
+      </div>
+      <div className="form-actions">
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary">
+          Save payment
+        </button>
+      </div>
+    </form>
+  );
+}

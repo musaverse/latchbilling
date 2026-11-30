@@ -1,6 +1,7 @@
 import { computeTotals } from './gst';
 import { longDate, monthLabel } from './format';
-import type { Client, Company, Invoice } from './types';
+import type { Client, Company, Invoice, Payee, Payment } from './types';
+import { CATEGORY_LABEL, MODES, netPaid, payeeName } from './payments';
 
 /**
  * Exports the register in the same column layout as LI_<Mon>_<Year>.xlsx
@@ -57,5 +58,41 @@ export async function exportRegister(
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, name.slice(0, 31));
   const file = monthKey ? `LI_${monthLabel(monthKey, 'short').replace(' ', '_')}.xlsx` : 'LI_All_Invoices.xlsx';
+  if (import.meta.env.VITE_DEMO === '1') return alert(`In the real app this downloads ${file}. Downloads are switched off in this demo page.`);
+  XLSX.writeFile(book, file);
+}
+
+/** Monthly payments register: one row per payment, with totals. */
+export async function exportPayments(payments: Payment[], payees: Payee[], monthKey: string): Promise<void> {
+  const XLSX = await import('xlsx');
+  const list = [...payments].sort((a, b) => a.date.localeCompare(b.date));
+  const rows = list.map((p, i) => {
+    const payee = payees.find((x) => x.id === p.payeeId);
+    return {
+      'Sl. No.': i + 1,
+      Date: longDate(p.date),
+      Category: CATEGORY_LABEL[p.category],
+      'Paid To': payeeName(p, payees),
+      PAN: payee?.pan ?? '',
+      GSTIN: payee?.gstin || '',
+      'What For': p.description,
+      'For Month': p.forMonth ? monthLabel(p.forMonth, 'short') : '',
+      Amount: p.amount,
+      GST: p.gst,
+      TDS: p.tds,
+      'TDS Section': payee?.tdsSection ?? '',
+      'Paid Out': netPaid(p),
+      Mode: MODES.find((m) => m.key === p.mode)?.label ?? p.mode,
+      Reference: p.reference,
+      Status: p.status === 'paid' ? 'Paid' : 'Still to pay',
+    };
+  });
+  const sum = (k: 'Amount' | 'GST' | 'TDS' | 'Paid Out') => Math.round(rows.reduce((s, r) => s + r[k], 0) * 100) / 100;
+  const sheet = XLSX.utils.json_to_sheet([...rows, {}, { 'What For': 'Total', Amount: sum('Amount'), GST: sum('GST'), TDS: sum('TDS'), 'Paid Out': sum('Paid Out') }]);
+  sheet['!cols'] = [6, 18, 20, 28, 12, 18, 36, 10, 12, 10, 10, 10, 12, 14, 18, 12].map((wch) => ({ wch }));
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, `${monthLabel(monthKey, 'short')} Payments`.slice(0, 31));
+  const file = `LI_Payments_${monthLabel(monthKey, 'short').replace(' ', '_')}.xlsx`;
+  if (import.meta.env.VITE_DEMO === '1') return alert(`In the real app this downloads ${file}. Downloads are switched off in this demo page.`);
   XLSX.writeFile(book, file);
 }

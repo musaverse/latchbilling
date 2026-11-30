@@ -3,7 +3,7 @@ import { LatchSymbol, Lines } from './components/Brand';
 import { CommandBar } from './components/CommandBar';
 import { Intro } from './components/Intro';
 import { go, useRoute, type Route } from './lib/router';
-import { useStore } from './lib/store';
+import { DEMO, useStore } from './lib/store';
 import { Clients } from './pages/Clients';
 import { Composer } from './pages/Composer';
 import { Dashboard } from './pages/Dashboard';
@@ -11,14 +11,18 @@ import { Invoices } from './pages/Invoices';
 import { InvoiceView } from './pages/InvoiceView';
 import { Settings } from './pages/Settings';
 import { Import } from './pages/Import';
+import { Payments } from './pages/Payments';
+import { Team } from './pages/Team';
 import { signOut } from './pages/SignIn';
 
-const NAV: { href: string; label: string; match: Route['page'][]; icon: string }[] = [
+const NAV: { href: string; label: string; match: Route['page'][]; icon: string; gap?: boolean }[] = [
   { href: '#/', label: 'Overview', match: ['dashboard'], icon: 'M3 15h5l2.5-5 3 8 2.5-5H21' },
   { href: '#/invoices', label: 'Invoices', match: ['invoices', 'invoice', 'import'], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5' },
   { href: '#/invoices/new', label: 'New invoice', match: ['invoice-new', 'invoice-edit'], icon: 'M12 5v14M5 12h14' },
   { href: '#/clients', label: 'Clients', match: ['clients'], icon: 'M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-1a4 4 0 0 0-3-3.87M15 4.13a3.5 3.5 0 0 1 0 6.75' },
-  { href: '#/settings', label: 'Settings', match: ['settings'], icon: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6' },
+  { href: '#/payments', label: 'Payments', match: ['payments'], icon: 'M3 7h18v11H3zM3 11h18M7 15h3', gap: true },
+  { href: '#/team', label: 'Team & payees', match: ['team'], icon: 'M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M17 11h5M19.5 8.5v5' },
+  { href: '#/settings', label: 'Settings', match: ['settings'], icon: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6', gap: true },
 ];
 
 const TITLES: Record<Route['page'], string> = {
@@ -30,14 +34,16 @@ const TITLES: Record<Route['page'], string> = {
   clients: 'Clients',
   settings: 'Settings',
   import: 'Import past invoices',
+  payments: 'Payments',
+  team: 'Team & payees',
 };
 
 /** Phone tabs. The raised centre button starts a new invoice. */
 const TABS: { href: string; label: string; match: Route['page'][]; icon: string }[] = [
   NAV[0],
   NAV[1],
-  NAV[3],
   NAV[4],
+  NAV[3],
 ];
 
 /** Screens that take over the phone: they get a back button and their own bottom action bar instead of tabs. */
@@ -59,6 +65,10 @@ function Page({ route }: { route: Route }) {
       return <Settings />;
     case 'import':
       return <Import />;
+    case 'payments':
+      return <Payments />;
+    case 'team':
+      return <Team />;
     default:
       return <Dashboard />;
   }
@@ -122,6 +132,11 @@ export function App() {
         <span className="topbar-title" key={route.page}>
           {TITLES[route.page]}
         </span>
+        <a className="topbar-btn topbar-settings" href="#/settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6" />
+          </svg>
+        </a>
         <button className="topbar-btn" onClick={() => setAskOpen(true)} aria-label="Ask Latch">
           <svg viewBox="0 0 24 24" aria-hidden>
             <circle cx="11" cy="11" r="6.5" />
@@ -150,7 +165,7 @@ export function App() {
         <nav ref={navRef}>
           {pill && <span className="nav-pill" style={{ transform: `translate(${pill.left}px, ${pill.top}px)`, height: pill.height, width: pill.width }} />}
           {NAV.map((n) => (
-            <a key={n.href} href={n.href} className={n.match.includes(route.page) ? 'active' : ''}>
+            <a key={n.href} href={n.href} className={`${n.match.includes(route.page) ? 'active' : ''}${n.gap ? ' nav-gap' : ''}`}>
               <svg viewBox="0 0 24 24" aria-hidden>
                 <path d={n.icon} />
               </svg>
@@ -172,6 +187,11 @@ export function App() {
       </aside>
 
       <main className="main">
+        {DEMO && (
+          <p className="demo-ribbon no-print">
+            <b>Demo</b> Sample data only. Try anything: nothing is saved and your real data is never touched. Refresh to start over.
+          </p>
+        )}
         <Leftover />
         <div className="page" key={routeKey}>
           <Page route={route} />

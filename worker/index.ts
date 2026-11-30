@@ -85,16 +85,35 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   const me = await sessionUser(req, env);
   if (!me) throw new HttpError(401, 'Please sign in.');
 
-  if (path === '/api/me' && method === 'GET') return json({ email: me.email, name: me.name });
+  const owner = me.role === 'owner';
+  if (path === '/api/me' && method === 'GET') return json({ email: me.email, name: me.name, role: owner ? 'owner' : 'staff' });
 
   if (path === '/api/data' && method === 'GET') {
-    const [company, clients, invoices] = await env.DB.batch([
+    const hideCats = owner ? '' : ` WHERE category NOT IN (${PRIVATE_CATEGORIES.map((c) => `'${c}'`).join(',')})`;
+    const hideKinds = owner ? '' : ` WHERE kind NOT IN (${PRIVATE_KINDS.map((k) => `'${k}'`).join(',')})`;
+    const [company, clients, invoices, payees, payments] = await env.DB.batch([
       env.DB.prepare('SELECT data FROM company WHERE id = 1'),
       env.DB.prepare('SELECT data FROM clients ORDER BY rowid'),
       env.DB.prepare('SELECT data FROM invoices ORDER BY rowid'),
+      env.DB.prepare(`SELECT data FROM payees${hideKinds} ORDER BY rowid`),
+      env.DB.prepare(`SELECT data FROM payments${hideCats} ORDER BY date, rowid`),
     ]);
     const rows = (r: D1Result) => (r.results as { data: string }[]).map((x) => JSON.parse(x.data));
-    return json({ company: rows(company)[0] ?? null, clients: rows(clients), invoices: rows(invoices), me: { email: me.email, name: me.name } });
+    return json({
+      company: rows(company)[0] ?? null,
+      clients: rows(clients),
+      invoices: rows(invoices),
+      payees: rows(payees),
+      payments: rows(payments),
+      me: { email: me.email, name: me.name, role: owner ? 'owner' : 'staff' },
+    });
+  }
+
+  const money = path.match(/^\/api\/(payees|payments)\/([A-Za-z0-9_-]{1,80})$/);
+  if (money) {
+    const [, kind, id] = money;
+    if (method === 'PUT') return kind === 'payees' ? savePayee(req, env, me.email, owner, id) : savePayment(req, env, me.email, owner, id);
+    if (method === 'DELETE') return kind === 'payees' ? deletePayee(env, me.email, owner, id) : deletePayment(env, me.email, owner, id);
   }
 
   if (path === '/api/company' && method === 'PUT') {
@@ -128,6 +147,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 interface User {
   email: string;
   name: string;
+  role?: string;
   pin_hash: string | null;
   pin_salt: string | null;
   failed: number;
@@ -216,7 +236,7 @@ async function sessionUser(req: Request, env: Env): Promise<User | null> {
   const token = cookie(req, COOKIE);
   if (!token || token.length > 100) return null;
   const row = await env.DB.prepare(
-    'SELECT u.email, u.name, u.pin_hash, u.pin_salt, u.failed, u.locked_until FROM sessions s JOIN users u ON u.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?',
+    'SELECT u.email, u.name, u.role, u.pin_hash, u.pin_salt, u.failed, u.locked_until FROM sessions s JOIN users u ON u.email = s.email WHERE s.token_hash = ? AND s.expires_at > ?',
   )
     .bind(await sha256(token), now())
     .first<User>();
@@ -495,6 +515,76 @@ async function extractInvoice(req: Request, env: Env, by: string): Promise<Respo
   if (!isObject(data)) throw new HttpError(422, 'Could not find invoice details in this file.');
   await audit(env, by, 'extract', 'file', file.name.slice(0, 120)).run();
   return json({ file: file.name, data });
+}
+
+// ---------------------------------------------------------------------------
+// Payments out and payees. Salaries and consultant fees are owner-only.
+
+const PRIVATE_CATEGORIES = ['salary', 'consultant'];
+const PRIVATE_KINDS = ['employee', 'consultant'];
+const CATEGORY_KEYS = ['salary', 'consultant', 'product', 'service', 'rent', 'welfare', 'travel', 'misc'];
+const KIND_KEYS = ['employee', 'consultant', 'vendor', 'landlord', 'other'];
+
+async function savePayee(req: Request, env: Env, by: string, owner: boolean, id: string): Promise<Response> {
+  const p = await body<Record<string, unknown>>(req);
+  if (!isObject(p) || p.id !== id || typeof p.name !== 'string' || !p.name.trim() || !KIND_KEYS.includes(p.kind as string)) {
+    throw new HttpError(400, 'Payee details are incomplete.');
+  }
+  const before = await env.DB.prepare('SELECT kind FROM payees WHERE id = ?').bind(id).first<{ kind: string }>();
+  if (!owner && (PRIVATE_KINDS.includes(p.kind as string) || (before && PRIVATE_KINDS.includes(before.kind)))) {
+    throw new HttpError(403, 'Only the owner can manage employees and consultants.');
+  }
+  await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO payees (id, kind, data, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO UPDATE SET kind = ?2, data = ?3, updated_at = ?4, updated_by = ?5',
+    ).bind(id, p.kind, JSON.stringify(p), now(), by),
+    audit(env, by, 'save', 'payee', id),
+  ]);
+  return json({ ok: true });
+}
+
+async function deletePayee(env: Env, by: string, owner: boolean, id: string): Promise<Response> {
+  const before = await env.DB.prepare('SELECT kind FROM payees WHERE id = ?').bind(id).first<{ kind: string }>();
+  if (!before) return json({ ok: true });
+  if (!owner && PRIVATE_KINDS.includes(before.kind)) throw new HttpError(403, 'Only the owner can manage employees and consultants.');
+  const used = await env.DB.prepare('SELECT 1 FROM payments WHERE payee_id = ? LIMIT 1').bind(id).first();
+  if (used) throw new HttpError(409, 'This payee has payments, so it cannot be deleted. Mark it inactive instead.');
+  await env.DB.batch([env.DB.prepare('DELETE FROM payees WHERE id = ?').bind(id), audit(env, by, 'delete', 'payee', id)]);
+  return json({ ok: true });
+}
+
+async function savePayment(req: Request, env: Env, by: string, owner: boolean, id: string): Promise<Response> {
+  const p = await body<Record<string, unknown>>(req);
+  if (
+    !isObject(p) ||
+    p.id !== id ||
+    !CATEGORY_KEYS.includes(p.category as string) ||
+    typeof p.date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(p.date) ||
+    typeof p.amount !== 'number' ||
+    !(p.amount > 0)
+  ) {
+    throw new HttpError(400, 'Payment details are incomplete.');
+  }
+  const before = await env.DB.prepare('SELECT category FROM payments WHERE id = ?').bind(id).first<{ category: string }>();
+  if (!owner && (PRIVATE_CATEGORIES.includes(p.category as string) || (before && PRIVATE_CATEGORIES.includes(before.category)))) {
+    throw new HttpError(403, 'Only the owner can record salaries and consultant fees.');
+  }
+  await env.DB.batch([
+    env.DB.prepare(
+      'INSERT INTO payments (id, category, payee_id, date, data, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(id) DO UPDATE SET category = ?2, payee_id = ?3, date = ?4, data = ?5, updated_at = ?6, updated_by = ?7',
+    ).bind(id, p.category, typeof p.payeeId === 'string' ? p.payeeId : '', p.date, JSON.stringify(p), now(), by),
+    audit(env, by, 'save', 'payment', id),
+  ]);
+  return json({ ok: true });
+}
+
+async function deletePayment(env: Env, by: string, owner: boolean, id: string): Promise<Response> {
+  const before = await env.DB.prepare('SELECT category FROM payments WHERE id = ?').bind(id).first<{ category: string }>();
+  if (!before) return json({ ok: true });
+  if (!owner && PRIVATE_CATEGORIES.includes(before.category)) throw new HttpError(403, 'Only the owner can delete salaries and consultant fees.');
+  await env.DB.batch([env.DB.prepare('DELETE FROM payments WHERE id = ?').bind(id), audit(env, by, 'delete', 'payment', id)]);
+  return json({ ok: true });
 }
 
 function audit(env: Env, email: string, action: string, entity: string, id: string | null): D1PreparedStatement {

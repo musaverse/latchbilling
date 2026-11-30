@@ -1,7 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { DEFAULT_COMPANY, DEMO_BANK_NAME, DEMO_CLIENT_IDS, DEMO_INVOICE_IDS } from './seed';
-import type { AppData, Client, Company, Invoice } from './types';
+import type { AppData, Client, Company, Invoice, Payee, Payment } from './types';
+import { demoData } from './demo';
+import { CATEGORIES, KINDS } from './payments';
+import { uid } from './format';
+
+/** Built with VITE_DEMO=1: sample data, no server, nothing saved. */
+export const DEMO = import.meta.env.VITE_DEMO === '1';
+
+type Data = AppData & { payees: Payee[]; payments: Payment[] };
 
 /**
  * Shared storage in Cloudflare D1, through the Worker API (worker/index.ts).
@@ -15,10 +23,18 @@ const OLD_KEY = 'latchbilling.v1';
 export interface Me {
   email: string;
   name: string;
+  /** Owners see salaries and consultant fees; staff do not. */
+  role: 'owner' | 'staff';
 }
 
-interface Store extends AppData {
+interface Store extends Data {
   me: Me;
+  savePayee: (payee: Payee) => void;
+  deletePayee: (id: string) => boolean;
+  savePayment: (payment: Payment) => void;
+  deletePayment: (id: string) => void;
+  /** Creates due salary and fee entries for the month; returns how many were added. */
+  runPayroll: (month: string) => number;
   saveInvoice: (invoice: Invoice) => void;
   deleteInvoice: (id: string) => void;
   saveClient: (client: Client) => void;
@@ -76,14 +92,15 @@ function forgetLeftover() {
 }
 
 export function StoreProvider({ me, children }: { me: Me; children: ReactNode }) {
-  const [data, setData] = useState<AppData | null>(null);
+  const [data, setData] = useState<Data | null>(() => (DEMO ? demoData() : null));
   const [error, setError] = useState<string | null>(null);
-  const [leftover, setLeftover] = useState<AppData | null>(readLeftover);
+  const [leftover, setLeftover] = useState<AppData | null>(() => (DEMO ? null : readLeftover()));
 
   const reload = useCallback(async () => {
+    if (DEMO) return;
     try {
-      const d = await api<{ company: Company | null; clients: Client[]; invoices: Invoice[] }>('/api/data');
-      setData({ company: withDefaults(d.company), clients: d.clients, invoices: d.invoices });
+      const d = await api<{ company: Company | null; clients: Client[]; invoices: Invoice[]; payees?: Payee[]; payments?: Payment[] }>('/api/data');
+      setData({ company: withDefaults(d.company), clients: d.clients, invoices: d.invoices, payees: d.payees ?? [], payments: d.payments ?? [] });
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -97,6 +114,7 @@ export function StoreProvider({ me, children }: { me: Me; children: ReactNode })
   /** Runs a write; on failure tells the person why and resyncs with the server. */
   const send = useCallback(
     (path: string, method: 'PUT' | 'DELETE', body?: unknown) => {
+      if (DEMO) return;
       api(path, method, body).catch((e: unknown) => {
         if (!(e instanceof ApiError && e.status === 401)) {
           alert(`Not saved: ${e instanceof Error ? e.message : String(e)}`);
@@ -136,6 +154,53 @@ export function StoreProvider({ me, children }: { me: Me; children: ReactNode })
       saveCompany: (company) => {
         setData((d) => d && { ...d, company });
         send('/api/company', 'PUT', company);
+      },
+      savePayee: (payee) => {
+        setData((d) => d && { ...d, payees: upsert(d.payees, payee) });
+        send(`/api/payees/${payee.id}`, 'PUT', payee);
+      },
+      deletePayee: (id) => {
+        if (data.payments.some((p) => p.payeeId === id)) return false;
+        setData((d) => d && { ...d, payees: d.payees.filter((p) => p.id !== id) });
+        send(`/api/payees/${id}`, 'DELETE');
+        return true;
+      },
+      savePayment: (payment) => {
+        setData((d) => d && { ...d, payments: upsert(d.payments, payment) });
+        send(`/api/payments/${payment.id}`, 'PUT', payment);
+      },
+      deletePayment: (id) => {
+        setData((d) => d && { ...d, payments: d.payments.filter((p) => p.id !== id) });
+        send(`/api/payments/${id}`, 'DELETE');
+      },
+      runPayroll: (month) => {
+        const today = new Date().toISOString().slice(0, 10);
+        const fresh: Payment[] = [];
+        for (const p of data.payees) {
+          if (!p.active || !(p.monthlyAmount > 0) || (p.kind !== 'employee' && p.kind !== 'consultant')) continue;
+          const category = KINDS.find((k) => k.key === p.kind)!.category;
+          if (data.payments.some((x) => x.payeeId === p.id && x.forMonth === month && x.category === category)) continue;
+          const label = CATEGORIES.find((c) => c.key === category)!.label;
+          fresh.push({
+            id: uid(),
+            date: today,
+            category,
+            payeeId: p.id,
+            payeeName: p.name,
+            description: `${category === 'salary' ? 'Salary' : label} for ${new Date(month + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
+            amount: p.monthlyAmount,
+            gst: 0,
+            tds: Math.round((p.monthlyAmount * p.tdsRate) / 100),
+            mode: 'bank',
+            reference: '',
+            status: 'due',
+            forMonth: month,
+            createdAt: new Date().toISOString(),
+          });
+        }
+        setData((d) => d && { ...d, payments: [...d.payments, ...fresh] });
+        fresh.forEach((p) => send(`/api/payments/${p.id}`, 'PUT', p));
+        return fresh.length;
       },
       leftover: leftover ? { clients: leftover.clients.length, invoices: leftover.invoices.length } : null,
       moveLeftover: async () => {

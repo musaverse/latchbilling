@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Climb, LatchSymbol } from '../components/Brand';
 import { api, ApiError, SIGNED_OUT_EVENT } from '../lib/api';
-import { StoreProvider, type Me } from '../lib/store';
+import { DEMO, StoreProvider, type Me } from '../lib/store';
 
 const EMAIL_KEY = 'latchbilling.email';
 
 export async function signOut(): Promise<void> {
+  if (DEMO) return alert('This is a demo: there is nothing to sign out of.');
   try {
     await api('/api/logout', 'POST', {});
   } finally {
@@ -24,6 +25,11 @@ function rememberedEmail(): string {
 
 /** Decides between the sign-in screen, PIN setup and the app. */
 export function Gate({ children }: { children: ReactNode }) {
+  if (DEMO) return <StoreProvider me={{ email: 'demo@latchinfinity.com', name: 'Demo', role: 'owner' }}>{children}</StoreProvider>;
+  return <RealGate>{children}</RealGate>;
+}
+
+function RealGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<'checking' | 'out' | 'setup' | { me: Me }>(() => (location.hash.startsWith('#/setup') ? 'setup' : 'checking'));
 
   useEffect(() => {

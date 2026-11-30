@@ -45,3 +45,16 @@ export function uid(): string {
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
+
+/** ₹2,36,000 — paise only when there are any. For dashboards and registers. */
+export function inr(n: number, currency: string = 'INR'): string {
+  const whole = Math.abs(n - Math.round(n)) < 0.005;
+  const v = new Intl.NumberFormat('en-IN', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(n || 0);
+  return currency === 'INR' ? `${n < 0 ? '−' : ''}₹${v.replace('-', '')}` : `${currency} ${v}`;
+}
+
+/** 2026-11-28 → "28 Nov". */
+export function dayMonth(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}

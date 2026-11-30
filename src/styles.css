@@ -3885,3 +3885,548 @@ textarea.input {
   size: A4;
   margin: 0;
 }
+
+/* ---- Money out: payments, team, flow overview ------------------------- */
+.sidebar nav a.nav-gap {
+  margin-top: 14px;
+}
+.sidebar nav a.nav-gap::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: -8px;
+  border-top: 1px solid rgba(177, 247, 187, 0.14);
+}
+.topbar-settings {
+  display: none;
+}
+.btn-ghost-dark {
+  background: transparent;
+  border: 1px solid rgba(177, 247, 187, 0.35);
+  color: #e8f0e6;
+}
+.btn-ghost-dark:hover:not(:disabled) {
+  background: rgba(177, 247, 187, 0.1);
+}
+.input-readonly {
+  display: flex;
+  align-items: center;
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.check-line {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.check-line input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--deep);
+}
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.seg button.on {
+  background: var(--deep);
+  color: var(--mint);
+}
+.form-danger {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* Hero: net for the month, with the in − out sum under it */
+.hero-flowline {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  margin: 18px 0 22px;
+  flex-wrap: wrap;
+}
+.hero-flowline small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #aeb8ab;
+}
+.hero-flowline small i,
+.chart-legend i,
+.chart-tip i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.hero-num {
+  display: block;
+  font-size: 22px;
+  font-stretch: 112%;
+  color: #fff;
+}
+.hero-minus {
+  font-size: 22px;
+  color: #7d8a7a;
+  padding-bottom: 2px;
+}
+.hero-margin {
+  margin-left: 6px;
+  padding-left: 18px;
+  border-left: 1px solid rgba(177, 247, 187, 0.2);
+}
+.hero-margin .hero-num {
+  color: var(--mint);
+}
+
+/* Charts */
+.dash-chart {
+  margin-top: 16px;
+}
+.chart {
+  position: relative;
+  margin-top: 6px;
+}
+.chart svg {
+  display: block;
+  overflow: visible;
+}
+.chart-legend {
+  display: flex;
+  gap: 18px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart-axis {
+  font-size: 11px;
+  fill: var(--ink-3);
+}
+.chart-axis.strong {
+  fill: var(--ink);
+  font-weight: 600;
+}
+.chart-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.chart-band.on .chart-hit {
+  fill: rgba(51, 58, 50, 0.05);
+}
+.chart-tip {
+  position: absolute;
+  top: 26px;
+  width: 190px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--deep);
+  color: #e8f0e6;
+  font-size: 12.5px;
+  pointer-events: none;
+  box-shadow: 0 12px 30px -12px rgba(17, 19, 17, 0.5);
+}
+.chart-tip strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #fff;
+  font-weight: 500;
+}
+.chart-tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-tip b {
+  margin-left: auto;
+  font-weight: 500;
+  color: #fff;
+}
+.chart-tip-net {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.chart-tip-net b {
+  color: var(--mint) !important;
+}
+.hbars {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.hbars-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+.hbars-top span {
+  color: var(--ink-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hbars-top b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hbars-track {
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 99px;
+  background: var(--surface-2);
+}
+.hbars-track i {
+  display: block;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: var(--deep);
+}
+.dash-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.dash-three .card {
+  margin: 0;
+}
+.side-kv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.side-kv dt {
+  color: var(--ink-2);
+}
+.side-kv dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.side-kv .strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.due-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.due-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.due-list li:last-child button {
+  border-bottom: 0;
+}
+.due-list small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.due-list b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Payments page */
+.flow-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 4px 0 16px;
+}
+.flow-card {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.flow-card small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.flow-card strong {
+  display: block;
+  font-size: 26px;
+  font-weight: 400;
+  font-stretch: 112%;
+  margin: 2px 0;
+}
+.flow-card span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.flow-in strong,
+.flow-out strong {
+  display: table;
+}
+.flow-in strong {
+  box-shadow: inset 0 -0.18em 0 rgba(46, 125, 179, 0.35);
+}
+.flow-out strong {
+  box-shadow: inset 0 -0.18em 0 rgba(217, 122, 58, 0.35);
+}
+.flow-net {
+  background: var(--deep);
+  color: #fff;
+}
+.flow-net small,
+.flow-net span {
+  color: #aeb8ab;
+}
+.flow-net strong {
+  color: var(--mint);
+}
+.pay-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+.pay-side .card {
+  margin: 0 0 16px;
+}
+.side-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pill-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.pill-tabs-bare {
+  padding: 0 0 14px;
+  border: 0;
+}
+.pill-tabs button {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pill-tabs button.on {
+  background: var(--deep);
+  border-color: var(--deep);
+  color: var(--mint);
+}
+.pay-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.pay-table col.pc-date {
+  width: 80px;
+}
+.pay-table col.pc-cat {
+  width: 118px;
+}
+.pay-table col.pc-amt {
+  width: 140px;
+}
+.pay-table col.pc-tax {
+  width: 120px;
+}
+.pay-table col.pc-st {
+  width: 82px;
+}
+.pay-table th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pay-table td {
+  vertical-align: top;
+  white-space: normal;
+}
+.pay-table .rg-main {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pay-table .rg-sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cat {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.cat-salary,
+.cat-consultant {
+  background: var(--mint-soft);
+  border-color: #c5efcb;
+}
+.st {
+  font-size: 12px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.st-paid {
+  background: var(--mint-soft);
+  color: #1f5a2a;
+}
+.st-due {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.payee.inactive {
+  opacity: 0.6;
+}
+.kind-consultant {
+  background: var(--ice);
+  color: var(--ice-deep);
+}
+.kind-vendor,
+.kind-landlord,
+.kind-other {
+  background: var(--lilac);
+  color: var(--lilac-deep);
+}
+@media (max-width: 1180px) {
+  .pay-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pay-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+  }
+  .pay-side .card {
+    margin: 0;
+  }
+  .dash-three {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .topbar-settings {
+    display: grid;
+  }
+  .flow-cards,
+  .dash-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-flowline {
+    gap: 12px;
+  }
+  .hero-num {
+    font-size: 18px;
+  }
+  .hero-margin {
+    padding-left: 12px;
+  }
+  .pay-table col.pc-date,
+  .pay-table col.pc-tax,
+  .pay-table col.pc-cat {
+    width: 0;
+  }
+  .pay-table th:nth-child(1),
+  .pay-table td:nth-child(1),
+  .pay-table th:nth-child(3),
+  .pay-table td:nth-child(3),
+  .pay-table th:nth-child(5),
+  .pay-table td:nth-child(5) {
+    display: none;
+  }
+  .pay-table col.pc-amt {
+    width: 112px;
+  }
+  .pay-table col.pc-st {
+    width: 70px;
+  }
+}
+.demo-ribbon {
+  margin: 0 0 16px;
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  color: var(--warn-ink);
+  font-size: 13px;
+}
+.demo-ribbon b {
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--warn-ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.demo-note {
+  position: fixed;
+  left: 50%;
+  bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  transform: translateX(-50%);
+  width: min(460px, calc(100% - 32px));
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--deep);
+  color: #e8f0e6;
+  font-size: 13.5px;
+  box-shadow: 0 20px 40px -16px rgba(17, 19, 17, 0.6);
+}
