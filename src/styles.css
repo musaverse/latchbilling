@@ -4640,92 +4640,45 @@ textarea.input {
   transform: translateX(4px);
 }
 
-/* The Deep panel with the ring; tilts a little with the pointer */
-.md-panel {
-  --rx: 0deg;
-  --ry: 0deg;
-  --px: 0px;
-  --py: 0px;
+/* The ring sits on the same white card; it opens into 3D on pointing */
+.ov-ring {
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
   display: grid;
-  place-items: center;
-  min-height: 460px;
-  padding: 28px;
-  background:
-    radial-gradient(70% 60% at 50% 45%, rgba(177, 247, 187, 0.1), transparent 70%),
-    var(--deep);
-  perspective: 900px;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 28px 24px;
+  background: radial-gradient(60% 55% at 50% 46%, rgba(177, 247, 187, 0.16), transparent 72%);
 }
-.md-lines {
-  position: absolute;
-  right: -70px;
-  bottom: -30px;
-  width: 620px;
-  opacity: 0.35;
-  z-index: -1;
-  pointer-events: none;
-  transition: transform 0.6s var(--ease);
-}
-.md-lines svg {
-  width: 100%;
-  height: auto;
-}
-.md-panel.tilting .md-lines {
-  transform: translate(var(--px), var(--py));
-}
-.md-stage {
+.ov-ring-stage {
   position: relative;
-  width: min(100%, 360px);
+  width: min(100%, 420px);
   aspect-ratio: 1;
-  transition: transform 0.6s var(--ease);
-  animation: ov-spin-in 1s var(--ease) both;
+  animation: ov-ring-in 0.9s var(--ease) both;
 }
-@keyframes ov-spin-in {
+@keyframes ov-ring-in {
   from {
     opacity: 0;
-    transform: rotate(-20deg) scale(0.94);
+    transform: scale(0.94) rotate(-12deg);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-.md-panel.tilting .md-stage {
-  transform: rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform 0.12s linear;
+.r3d {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
 }
-.md-svg {
+.r3d canvas {
+  display: block;
+}
+.r3d-flat {
   width: 100%;
   height: 100%;
-  overflow: visible;
-  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35));
 }
-.md-orbit {
-  fill: none;
-  stroke: rgba(232, 240, 230, 0.14);
-  stroke-width: 1;
-  stroke-dasharray: 2 6;
-  transform-origin: center;
-  animation: ov-orbit 60s linear infinite;
-}
-@keyframes ov-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.md-slice {
-  cursor: pointer;
-  transition: transform 0.35s var(--ease), opacity 0.3s;
-}
-.md-slice.dim {
-  opacity: 0.35;
-}
-.md-slice.on {
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
-}
-.md-center {
+.ov-ring-center {
   position: absolute;
   inset: 0;
   display: grid;
@@ -4734,18 +4687,44 @@ textarea.input {
   gap: 2px;
   text-align: center;
   pointer-events: none;
-  color: #e8f0e6;
+  transition: opacity 0.35s var(--ease);
 }
-.md-center small {
+.ov-ring:hover .ov-ring-center,
+.ov-ring.open .ov-ring-center {
+  opacity: 0;
+}
+.ov-ring-center small {
   font-size: 12px;
-  color: #aeb8ab;
+  color: var(--ink-3);
 }
-.md-center strong {
-  font-size: clamp(20px, 2.1vw, 26px);
+.ov-ring-center strong {
+  font-size: clamp(20px, 2vw, 26px);
   font-weight: 400;
   font-stretch: 112%;
-  color: #fff;
   font-variant-numeric: tabular-nums;
+}
+.ov-ring-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.ov-ring.open .ov-ring-caption {
+  color: var(--ink-2);
+}
+.ov-ring-caption b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ov-ring-caption i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(17, 19, 17, 0.2);
 }
 
 /* Kept, month by month */
@@ -4777,42 +4756,53 @@ textarea.input {
   display: block;
   overflow: visible;
 }
-.kc-base {
-  stroke: var(--line-strong);
+.kc-track {
+  fill: #eef0ea;
+  transition: fill 0.25s;
 }
-.kc-bar {
+.kc-fill {
   fill: var(--deep);
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: kc-grow 0.7s var(--ease) both;
+  animation: kc-grow 0.8s var(--ease) both;
+  animation-delay: inherit;
   transition: fill 0.25s;
 }
-.kc-col:nth-child(2) .kc-bar { animation-delay: 40ms; }
-.kc-col:nth-child(3) .kc-bar { animation-delay: 80ms; }
-.kc-col:nth-child(4) .kc-bar { animation-delay: 120ms; }
-.kc-col:nth-child(5) .kc-bar { animation-delay: 160ms; }
-.kc-col:nth-child(6) .kc-bar { animation-delay: 200ms; }
-.kc-col:nth-child(7) .kc-bar { animation-delay: 240ms; }
+.kc-col {
+  animation-delay: 0ms;
+}
 @keyframes kc-grow {
   from {
-    transform: scaleY(0);
+    transform: scaleY(0.2);
+    opacity: 0;
   }
   to {
     transform: none;
+    opacity: 1;
   }
 }
-.kc-col.on .kc-bar {
-  fill: var(--mint);
-  stroke: var(--deep);
-  stroke-width: 1.5;
+.kc-col.hover .kc-track {
+  fill: #e3e7dd;
 }
-.kc-col.hover:not(.on) .kc-bar {
+.kc-col.hover:not(.on) .kc-fill {
   fill: #4b5a4a;
 }
-.kc-val {
-  font-size: 13px;
+.kc-col.on .kc-fill {
+  fill: var(--mint);
+}
+.kc-col.on .kc-track {
+  fill: var(--mint-soft);
+}
+.kc-col.neg .kc-fill {
+  fill: #c4b2ff;
+}
+.kc-pill rect {
+  fill: var(--deep);
+}
+.kc-pill text {
+  font-size: 12px;
   font-weight: 600;
-  fill: var(--ink);
+  fill: var(--mint);
 }
 .kc-label {
   font-size: 12px;
@@ -4942,9 +4932,6 @@ textarea.input {
   .ov-split {
     grid-template-columns: minmax(0, 1fr);
   }
-  .md-panel {
-    min-height: 380px;
-  }
 }
 @media (max-width: 900px) {
   .ov-meta {
@@ -4968,12 +4955,11 @@ textarea.input {
   .ov-stat-num {
     font-size: 30px;
   }
-  .md-panel {
-    min-height: 0;
-    padding: 22px 18px 26px;
+  .ov-ring {
+    padding: 8px 16px 22px;
   }
-  .md-stage {
-    width: min(100%, 300px);
+  .ov-ring-stage {
+    width: min(100%, 320px);
   }
   .ov-lists {
     grid-template-columns: minmax(0, 1fr);
@@ -4984,15 +4970,13 @@ textarea.input {
 }
 @media (prefers-reduced-motion: reduce) {
   .ov-title,
-  .md-stage,
-  .kc-bar,
-  .ov-list li,
-  .md-orbit {
+  .ov-ring-stage,
+  .kc-fill,
+  .ov-list li {
     animation: none;
   }
   .ov-chip-mark,
-  .md-slice,
-  .md-lines {
+  .ov-ring-center {
     transition: none;
   }
 }

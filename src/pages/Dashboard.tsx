@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { KeptChart } from '../components/KeptChart';
-import { MoneyDonut, type DonutPart } from '../components/MoneyDonut';
+import { Ring3D, type RingPart } from '../components/Ring3D';
 import { lastMonths, monthFlows } from '../lib/flows';
 import { computeTotals } from '../lib/gst';
 import { dayMonth, inr, monthKey, monthLabel, todayIso } from '../lib/format';
@@ -9,12 +9,12 @@ import { netPaid, payeeName } from '../lib/payments';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
 
-/** Slice colours: one Deep→Mint family; Kept is the bright one. */
+/** Piece colours on the white card: one Deep→Mint family; Kept is the bright one. */
 const TONE: Record<string, string> = {
   kept: '#b1f7bb',
-  salary: '#e8f0e6',
-  consultant: '#a9b8a5',
-  other: '#6d7c6a',
+  salary: '#333a32',
+  consultant: '#6d7c6a',
+  other: '#b9c4b5',
 };
 
 function Money({ value }: { value: number }) {
@@ -77,7 +77,7 @@ export function Dashboard() {
   const other = Math.max(0, f.out - salary - consultant);
   const kept = f.in - f.out;
   const base = Math.max(f.in, f.out);
-  const parts: DonutPart[] = [
+  const parts: RingPart[] = [
     { key: 'kept', label: 'Kept', value: Math.max(0, kept), color: TONE.kept },
     { key: 'salary', label: 'Salaries', value: salary, color: TONE.salary },
     { key: 'consultant', label: 'Consultants', value: consultant, color: TONE.consultant },
@@ -207,32 +207,30 @@ export function Dashboard() {
           </div>
         </div>
 
-        <MoneyDonut
-          parts={parts}
-          active={active}
-          onActive={setActive}
-          center={
-            focus ? (
+        <div className={`ov-ring${focus ? ' open' : ''}`}>
+          <div className="ov-ring-stage">
+            <Ring3D parts={parts} active={active} onActive={setActive} />
+            <div className="ov-ring-center" aria-hidden>
+              <small>Money in</small>
+              <strong>
+                <Money value={f.in} />
+              </strong>
+              <small>
+                Out <Money value={f.out} />
+              </small>
+            </div>
+          </div>
+          <p className="ov-ring-caption" aria-live="polite">
+            {focus ? (
               <>
-                <small>{focus.label}</small>
-                <strong>{inr(Math.round(focus.value))}</strong>
-                <small>
-                  {Math.round(pct(focus.value))}% of {f.in >= f.out ? 'money in' : 'money out'}
-                </small>
+                <i style={{ background: focus.color }} />
+                <b>{focus.label}</b> {inr(Math.round(focus.value))} · {Math.round(pct(focus.value))}% of {f.in >= f.out ? 'money in' : 'money out'}
               </>
             ) : (
-              <>
-                <small>Money in</small>
-                <strong>
-                  <Money value={f.in} />
-                </strong>
-                <small>
-                  Out <Money value={f.out} />
-                </small>
-              </>
-            )
-          }
-        />
+              <>Tap or point at a piece to lift it out</>
+            )}
+          </p>
+        </div>
       </section>
 
       <section className="card ov-chart">
