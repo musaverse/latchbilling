@@ -1,53 +1,21 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { Lines } from '../components/Brand';
-import { FlowTrend, LILAC, MINT, MoneyFlow, Spark } from '../components/FlowCharts';
-import { TaxBadge } from '../components/ui';
+import { useMemo, useState } from 'react';
+import { Climb } from '../components/Brand';
+import { KeptChart } from '../components/KeptChart';
 import { lastMonths, monthFlows } from '../lib/flows';
 import { computeTotals } from '../lib/gst';
-import { inr, monthKey, monthLabel, shortDate, todayIso } from '../lib/format';
+import { dayMonth, inr, monthKey, monthLabel, todayIso } from '../lib/format';
 import { useCountUp } from '../lib/motion';
-import { CATEGORIES, CATEGORY_LABEL, netPaid, payeeName } from '../lib/payments';
+import { netPaid, payeeName } from '../lib/payments';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+function Count({ value }: { value: number }) {
+  return <>{inr(Math.round(useCountUp(value)))}</>;
 }
 
-function Count({ value, className }: { value: number; className?: string }) {
-  const v = useCountUp(value);
-  return <span className={className}>{inr(Math.round(v))}</span>;
-}
-
-/** Ring gauge: share of money in that was kept. */
-function KeptRing({ pct }: { pct: number | null }) {
-  const r = 26;
-  const c = 2 * Math.PI * r;
-  const p = Math.max(0, Math.min(100, pct ?? 0));
-  return (
-    <svg width={64} height={64} viewBox="0 0 64 64" className="ov-ring" aria-hidden>
-      <circle cx={32} cy={32} r={r} fill="none" stroke="rgba(232,240,230,0.12)" strokeWidth={6} />
-      <circle
-        cx={32}
-        cy={32}
-        r={r}
-        fill="none"
-        stroke={MINT}
-        strokeWidth={6}
-        strokeLinecap="round"
-        strokeDasharray={`${(p / 100) * c} ${c}`}
-        transform="rotate(-90 32 32)"
-        className="ov-ring-arc"
-      />
-    </svg>
-  );
-}
-
-/** The month at a glance, on the Latch Deep canvas: what was kept, how money moved, what is due. */
+/** The month in one line: money in − money out = kept. Then six months, then what is coming up. */
 export function Dashboard() {
   const { invoices, payments, payees, company, clientById, me } = useStore();
-  const owner = me.role === 'owner';
 
   const months = useMemo(() => {
     const set = new Set([...invoices.map((i) => monthKey(i.date)), ...payments.map((p) => monthKey(p.date))]);
@@ -60,248 +28,148 @@ export function Dashboard() {
   const sixKey = six.join();
   const flows = useMemo(() => monthFlows(sixKey.split(','), invoices, payments, company, clientById), [sixKey, invoices, payments, company, clientById]);
   const f = flows.get(month)!;
-  const prev = flows.get(six[4]);
-  const net = f.in - f.out;
-  const prevNet = prev ? prev.in - prev.out : 0;
-  const delta = prev && prevNet !== 0 ? Math.round(((net - prevNet) / Math.abs(prevNet)) * 100) : null;
-  const kept = f.in > 0 ? Math.round((net / f.in) * 100) : null;
+  const kept = f.in - f.out;
+  const [y, m] = month.split('-').map(Number);
   const monthName = monthLabel(month).split(' ')[0];
 
-  const rows = invoices
+  // Coming up: tax deadlines for this month, then payments still due, by date.
+  const tds = { key: 'tds', date: `${y + (m === 12 ? 1 : 0)}-${String((m % 12) + 1).padStart(2, '0')}-07`, title: 'Deposit TDS', note: `Deducted in ${monthName}`, amount: f.tdsDeducted };
+  const gst = { key: 'gst', date: `${y + (m === 12 ? 1 : 0)}-${String((m % 12) + 1).padStart(2, '0')}-20`, title: 'Pay GST', note: 'GSTR-3B, after input credit', amount: Math.max(0, f.gstOut - f.gstIn) };
+  const dues = payments
+    .filter((p) => p.status === 'due')
+    .map((p) => ({ key: p.id, date: p.date, title: payeeName(p, payees), note: p.description || 'Payment due', amount: netPaid(p) }));
+  const coming = [tds, gst, ...dues].filter((x) => x.amount > 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+
+  const latest = invoices
     .filter((i) => monthKey(i.date) === month)
     .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq)
-    .map((inv) => ({ inv, client: clientById(inv.clientId), t: computeTotals(inv, company, clientById(inv.clientId)) }));
-
-  // Flow sources: top clients (INR); the rest fold into "Other clients".
-  const byClient = new Map<string, number>();
-  for (const r of rows) if (r.inv.currency === 'INR') byClient.set(r.client?.name ?? '—', (byClient.get(r.client?.name ?? '—') ?? 0) + r.t.total);
-  const clientList = [...byClient.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
-  const sources =
-    clientList.length > 5 ? [...clientList.slice(0, 4), { label: 'Other clients', value: clientList.slice(4).reduce((s, x) => s + x.value, 0) }] : clientList;
-  const uses = CATEGORIES.map((c) => ({ label: c.short, value: f.byCategory[c.key] ?? 0 }))
-    .filter((x) => x.value > 0)
-    .sort((a, b) => b.value - a.value);
-
-  const due = payments.filter((p) => p.status === 'due').sort((a, b) => a.date.localeCompare(b.date));
-  const [y, m] = month.split('-').map(Number);
-  const nextName = new Date(y, m, 1).toLocaleDateString('en-GB', { month: 'short' });
-  const gstToPay = Math.max(0, f.gstOut - f.gstIn);
+    .slice(0, 6);
 
   return (
     <>
-      <section className="ov-stage">
-        <div className="ov-lines" aria-hidden>
-          <Lines width={760} height={300} count={5} stroke={10} colors={['#b1f7bb', '#3f473e']} at={0.38} />
-        </div>
-
-        <header className="ov-top">
-          <p className="ov-intro">
-            {greeting()} · {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-          </p>
-          <div className="ov-actions">
-            <select className="input input-dark" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+      <section className="ov">
+        <div className="ov-copy">
+          <div className="ov-row">
+            <p className="ov-eyebrow">
+              {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+              {me.role === 'owner' ? '' : ' · salaries not included'}
+            </p>
+            <select className="input input-dark ov-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
               {months.map((k) => (
                 <option key={k} value={k}>
                   {monthLabel(k)}
                 </option>
               ))}
             </select>
-            <button className="btn btn-ghost-dark" onClick={() => go('/payments')}>
-              Record a payment
-            </button>
+          </div>
+
+          <dl className="ov-sum">
+            <div className="ov-pair">
+              <div>
+                <dt>Money in</dt>
+                <dd>
+                  <Count value={f.in} />
+                </dd>
+              </div>
+              <span className="ov-op" aria-hidden>
+                −
+              </span>
+              <div>
+                <dt>Money out</dt>
+                <dd>
+                  <Count value={f.out} />
+                </dd>
+              </div>
+            </div>
+            <div className="ov-kept">
+              <span className="ov-op" aria-hidden>
+                =
+              </span>
+              <div>
+                <dt>Kept in {monthName}</dt>
+                <dd>
+                  <Count value={kept} />
+                </dd>
+              </div>
+            </div>
+          </dl>
+
+          <div className="ov-actions">
             <button className="btn btn-mint" onClick={() => go('/invoices/new')}>
               New invoice
             </button>
-          </div>
-        </header>
-
-        <div className="ov-head">
-          <div className="ov-headline">
-            <p className="ov-kicker">
-              {monthName} · {net >= 0 ? 'kept' : 'short'}
-            </p>
-            <h1 className="ov-net">
-              <Count value={Math.abs(net)} />
-            </h1>
-            <p className="ov-sub">
-              {net >= 0 ? 'left after every payment.' : 'more went out than came in.'}
-              {delta !== null && (
-                <span className={`ov-delta ${delta >= 0 ? 'up' : 'down'}`}>
-                  {delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% vs {monthLabel(six[4]).split(' ')[0]}
-                </span>
-              )}
-            </p>
-          </div>
-
-          <div className="ov-kpis">
-            <div className="ov-kpi">
-              <small>
-                <i className="sw-in" /> Money in
-              </small>
-              <Count value={f.in} className="ov-kpi-num" />
-              <Spark values={six.map((k) => flows.get(k)!.in)} color={MINT} />
-            </div>
-            <div className="ov-kpi">
-              <small>
-                <i className="sw-out" /> Money out
-              </small>
-              <Count value={f.out} className="ov-kpi-num" />
-              <Spark values={six.map((k) => flows.get(k)!.out)} color={LILAC} />
-            </div>
-            <div className="ov-kpi ov-kpi-ring">
-              <KeptRing pct={kept} />
-              <div>
-                <small>Kept</small>
-                <span className="ov-kpi-num">{kept === null ? '—' : `${kept}%`}</span>
-                <small>of money in</small>
-              </div>
-            </div>
+            <button className="btn btn-ghost-dark" onClick={() => go('/payments')}>
+              Record a payment
+            </button>
           </div>
         </div>
-
-        <div className="ov-flow">
-          <div className="ov-flow-head">
-            <h2>Where every rupee went</h2>
-            <span className="ov-legend">
-              <span>
-                <i className="sw-in" /> From clients
-              </span>
-              <span>
-                <i className="sw-out" /> Paid out
-              </span>
-              <span>
-                <i className="sw-kept" /> Kept
-              </span>
-            </span>
-          </div>
-          <MoneyFlow sources={sources} uses={uses} />
-          {!owner && <p className="ov-note">Salaries and consultant fees are left out: only the owner sees them.</p>}
-        </div>
+        <Climb width={620} height={300} className="ov-climb" animate key={month} />
       </section>
 
-      <section className="ov-stage ov-trend">
-        <div className="ov-flow-head">
-          <div>
-            <p className="ov-kicker">Six months</p>
-            <h2>The rhythm of money</h2>
-          </div>
-          <span className="ov-legend">
-            <span>
-              <i className="sw-in" /> In (area)
-            </span>
-            <span>
-              <i className="sw-out" /> Out (line)
-            </span>
-            <span className="ov-hint">Click a month to open it</span>
-          </span>
+      <section className="card ov-chart">
+        <div className="ov-head">
+          <h2>Kept, month by month</h2>
+          <span>Tap or hover a month for money in and out</span>
         </div>
-        <FlowTrend
+        <KeptChart
           data={six.map((k) => ({ key: k, label: monthLabel(k, 'short').split(' ')[0], in: flows.get(k)!.in, out: flows.get(k)!.out }))}
           active={month}
           onPick={setMonth}
         />
       </section>
 
-      <div className="ov-grid">
-        <section className="card ov-tax">
-          <p className="intro-text">Due next</p>
-          <h2 className="h2">Tax calendar</h2>
-          <ul className="ov-dates">
-            <li>
-              <span className="ov-day">
-                7<small>{nextName}</small>
-              </span>
-              <span>
-                <b>Deposit TDS</b>
-                <small>Deducted from {monthName} payments</small>
-              </span>
-              <strong>{inr(f.tdsDeducted)}</strong>
-            </li>
-            <li>
-              <span className="ov-day">
-                20<small>{nextName}</small>
-              </span>
-              <span>
-                <b>Pay GST (GSTR-3B)</b>
-                <small>
-                  {inr(f.gstOut)} on invoices − {inr(f.gstIn)} input credit
-                </small>
-              </span>
-              <strong>{inr(gstToPay)}</strong>
-            </li>
-            <li>
-              <span className="ov-day ov-day-soft">
-                TDS<small>credit</small>
-              </span>
-              <span>
-                <b>Clients will deduct</b>
-                <small>Claim it in your return (Form 26AS)</small>
-              </span>
-              <strong>{inr(f.tdsByClients)}</strong>
-            </li>
-          </ul>
-        </section>
-
+      <div className="ov-lists">
         <section className="card">
-          <div className="card-head">
-            <div>
-              <p className="intro-text">Any month</p>
-              <h2 className="h2">Still to pay</h2>
-            </div>
+          <div className="ov-head">
+            <h2>Coming up</h2>
             <a className="link" href="#/payments">
-              Payments →
+              Payments
             </a>
           </div>
-          {due.length === 0 ? (
-            <p className="muted">Everything is paid.</p>
+          {coming.length === 0 ? (
+            <p className="muted">Nothing due. All clear.</p>
           ) : (
-            <ul className="due-list">
-              {due.slice(0, 5).map((p) => (
-                <li key={p.id}>
-                  <button onClick={() => go('/payments')}>
-                    <span>
-                      {payeeName(p, payees)}
-                      <small>
-                        {CATEGORY_LABEL[p.category]} · {shortDate(p.date)}
-                      </small>
-                    </span>
-                    <b>{inr(netPaid(p))}</b>
-                  </button>
+            <ul className="ov-list">
+              {coming.map((c) => (
+                <li key={c.key}>
+                  <span className="ov-date">{dayMonth(c.date)}</span>
+                  <span className="ov-what">
+                    {c.title}
+                    <small>{c.note}</small>
+                  </span>
+                  <b>{inr(c.amount)}</b>
                 </li>
               ))}
             </ul>
           )}
         </section>
 
-        <section className="card ov-recent">
-          <div className="card-head">
-            <div>
-              <p className="intro-text">{monthName}</p>
-              <h2 className="h2">Recently latched</h2>
-            </div>
+        <section className="card">
+          <div className="ov-head">
+            <h2>Latest invoices</h2>
             <a className="link" href="#/invoices">
-              Register →
+              Register
             </a>
           </div>
-          {rows.length === 0 ? (
-            <p className="muted">No invoices this month yet.</p>
+          {latest.length === 0 ? (
+            <p className="muted">No invoices in {monthName} yet.</p>
           ) : (
-            <ul className="feed">
-              {rows.slice(0, 5).map(({ inv, client, t }, i) => (
-                <li key={inv.id} style={{ '--i': i } as CSSProperties}>
-                  <button className="feed-item" onClick={() => go(`/invoices/${inv.id}`)}>
-                    <span className="feed-mark">{(client?.name ?? '?').slice(0, 2).toUpperCase()}</span>
-                    <span className="feed-body">
-                      <strong>{client?.name ?? '—'}</strong>
-                      <span className="muted">
-                        <span className="mono">{inv.number}</span> · {shortDate(inv.date)}
+            <ul className="ov-list">
+              {latest.map((inv) => {
+                const client = clientById(inv.clientId);
+                return (
+                  <li key={inv.id}>
+                    <button onClick={() => go(`/invoices/${inv.id}`)}>
+                      <span className="ov-date">{dayMonth(inv.date)}</span>
+                      <span className="ov-what">
+                        {client?.name ?? '—'}
+                        <small className="mono">{inv.number}</small>
                       </span>
-                    </span>
-                    <TaxBadge mode={t.mode} />
-                    <span className="feed-amount">{inr(t.total, inv.currency)}</span>
-                  </button>
-                </li>
-              ))}
+                      <b>{inr(computeTotals(inv, company, client).total, inv.currency)}</b>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
