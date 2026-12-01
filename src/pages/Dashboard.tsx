@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Climb } from '../components/Brand';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { KeptChart } from '../components/KeptChart';
+import { MoneyDonut, type DonutPart } from '../components/MoneyDonut';
 import { lastMonths, monthFlows } from '../lib/flows';
 import { computeTotals } from '../lib/gst';
 import { dayMonth, inr, monthKey, monthLabel, todayIso } from '../lib/format';
@@ -9,37 +9,98 @@ import { netPaid, payeeName } from '../lib/payments';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
 
-function Count({ value }: { value: number }) {
+/** Slice colours: one Deep→Mint family; Kept is the bright one. */
+const TONE: Record<string, string> = {
+  kept: '#b1f7bb',
+  salary: '#e8f0e6',
+  consultant: '#a9b8a5',
+  other: '#6d7c6a',
+};
+
+function Money({ value }: { value: number }) {
   return <>{inr(Math.round(useCountUp(value)))}</>;
 }
 
-/** The month in one line: money in − money out = kept. Then six months, then what is coming up. */
+function Pct({ value }: { value: number }) {
+  const v = useCountUp(value, 700);
+  return (
+    <>
+      {Math.round(v)}
+      <span className="ov-unit">%</span>
+    </>
+  );
+}
+
+/** Month chips with a sliding marker. */
+function MonthChips({ months, value, onChange }: { months: string[]; value: string; onChange: (m: string) => void }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [mark, setMark] = useState<{ x: number; w: number } | null>(null);
+  const key = months.join();
+  useLayoutEffect(() => {
+    const el = wrap.current?.querySelector<HTMLElement>('button.on');
+    setMark(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
+  }, [value, key]);
+  return (
+    <div className="ov-chips" ref={wrap} role="tablist" aria-label="Month">
+      {mark && <span className="ov-chip-mark" style={{ transform: `translateX(${mark.x}px)`, width: mark.w }} />}
+      {months.map((m) => (
+        <button key={m} role="tab" aria-selected={m === value} className={m === value ? 'on' : ''} onClick={() => onChange(m)}>
+          {monthLabel(m, 'short')}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Overview: where this month's money went, the six-month trend, and what is coming up. */
 export function Dashboard() {
   const { invoices, payments, payees, company, clientById, me } = useStore();
+  const owner = me.role === 'owner';
 
-  const months = useMemo(() => {
+  const allMonths = useMemo(() => {
     const set = new Set([...invoices.map((i) => monthKey(i.date)), ...payments.map((p) => monthKey(p.date))]);
     set.add(monthKey(todayIso()));
-    return [...set].sort().reverse();
+    return [...set].sort();
   }, [invoices, payments]);
-  const [month, setMonth] = useState(months[0]);
+  const [month, setMonth] = useState(allMonths[allMonths.length - 1]);
+  const chips = allMonths.slice(-6);
+  const older = allMonths.slice(0, -6).reverse();
 
   const six = lastMonths(month, 6);
   const sixKey = six.join();
   const flows = useMemo(() => monthFlows(sixKey.split(','), invoices, payments, company, clientById), [sixKey, invoices, payments, company, clientById]);
   const f = flows.get(month)!;
-  const kept = f.in - f.out;
-  const [y, m] = month.split('-').map(Number);
   const monthName = monthLabel(month).split(' ')[0];
 
-  // Coming up: tax deadlines for this month, then payments still due, by date.
-  const tds = { key: 'tds', date: `${y + (m === 12 ? 1 : 0)}-${String((m % 12) + 1).padStart(2, '0')}-07`, title: 'Deposit TDS', note: `Deducted in ${monthName}`, amount: f.tdsDeducted };
-  const gst = { key: 'gst', date: `${y + (m === 12 ? 1 : 0)}-${String((m % 12) + 1).padStart(2, '0')}-20`, title: 'Pay GST', note: 'GSTR-3B, after input credit', amount: Math.max(0, f.gstOut - f.gstIn) };
-  const dues = payments
-    .filter((p) => p.status === 'due')
-    .map((p) => ({ key: p.id, date: p.date, title: payeeName(p, payees), note: p.description || 'Payment due', amount: netPaid(p) }));
-  const coming = [tds, gst, ...dues].filter((x) => x.amount > 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+  const salary = f.byCategory.salary ?? 0;
+  const consultant = f.byCategory.consultant ?? 0;
+  const other = Math.max(0, f.out - salary - consultant);
+  const kept = f.in - f.out;
+  const base = Math.max(f.in, f.out);
+  const parts: DonutPart[] = [
+    { key: 'kept', label: 'Kept', value: Math.max(0, kept), color: TONE.kept },
+    { key: 'salary', label: 'Salaries', value: salary, color: TONE.salary },
+    { key: 'consultant', label: 'Consultants', value: consultant, color: TONE.consultant },
+    { key: 'other', label: 'Other costs', value: other, color: TONE.other },
+  ];
+  const stats = parts.filter((p) => p.key === 'kept' || p.key === 'other' || owner);
+  const [active, setActive] = useState<string | null>(null);
+  const focus = parts.find((p) => p.key === active);
+  const pct = (v: number) => (base > 0 ? (v / base) * 100 : 0);
 
+  // Coming up: tax deadlines for this month, then payments still due.
+  const [y, m] = month.split('-').map(Number);
+  const nextKey = `${y + (m === 12 ? 1 : 0)}-${String((m % 12) + 1).padStart(2, '0')}`;
+  const coming = [
+    { key: 'tds', date: `${nextKey}-07`, title: 'Deposit TDS', note: `Deducted in ${monthName}`, amount: f.tdsDeducted },
+    { key: 'gst', date: `${nextKey}-20`, title: 'Pay GST', note: 'GSTR-3B, after input credit', amount: Math.max(0, f.gstOut - f.gstIn) },
+    ...payments
+      .filter((p) => p.status === 'due')
+      .map((p) => ({ key: p.id, date: p.date, title: payeeName(p, payees), note: p.description || 'Payment due', amount: netPaid(p) })),
+  ]
+    .filter((x) => x.amount > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 6);
   const latest = invoices
     .filter((i) => monthKey(i.date) === month)
     .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq)
@@ -47,63 +108,131 @@ export function Dashboard() {
 
   return (
     <>
-      <section className="ov">
-        <div className="ov-copy">
-          <div className="ov-row">
-            <p className="ov-eyebrow">
-              {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
-              {me.role === 'owner' ? '' : ' · salaries not included'}
-            </p>
-            <select className="input input-dark ov-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
-              {months.map((k) => (
-                <option key={k} value={k}>
-                  {monthLabel(k)}
-                </option>
-              ))}
-            </select>
+      <div className="ov-meta">
+        <span className="ov-meta-name">Overview</span>
+        <MonthChips months={chips} value={month} onChange={setMonth} />
+        {older.length > 0 ? (
+          <select
+            className="input ov-older"
+            value={chips.includes(month) ? '' : month}
+            onChange={(e) => e.target.value && setMonth(e.target.value)}
+            aria-label="Earlier month"
+          >
+            <option value="">Earlier…</option>
+            {older.map((k) => (
+              <option key={k} value={k}>
+                {monthLabel(k)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="ov-meta-end">{owner ? 'Latch Infinity' : 'Salaries not included'}</span>
+        )}
+      </div>
+
+      <section className="ov-split">
+        <div className="ov-left">
+          <span className="ov-tag">{monthLabel(month)}</span>
+          <h1 className="ov-title" key={month}>
+            Where {monthName}’s
+            <br />
+            money went.
+          </h1>
+          <p className="ov-lede">
+            {f.in > 0 ? (
+              <>
+                Of{' '}
+                <b>
+                  <Money value={f.in} />
+                </b>{' '}
+                that came in,{' '}
+                <b className="ov-mint-ink">
+                  <Money value={Math.max(0, kept)} />
+                </b>{' '}
+                stayed with Latch.
+                {kept < 0 && (
+                  <>
+                    {' '}
+                    Payments ran{' '}
+                    <b>
+                      <Money value={-kept} />
+                    </b>{' '}
+                    over.
+                  </>
+                )}
+              </>
+            ) : f.out > 0 ? (
+              <>
+                <b>
+                  <Money value={f.out} />
+                </b>{' '}
+                went out and nothing is invoiced yet.
+              </>
+            ) : (
+              <>Nothing has moved yet this month.</>
+            )}
+          </p>
+
+          <div className="ov-stats">
+            {stats.map((s) => (
+              <button
+                key={s.key}
+                className={`ov-stat${active === s.key ? ' on' : ''}${active && active !== s.key ? ' dim' : ''}`}
+                onPointerEnter={() => setActive(s.key)}
+                onPointerLeave={() => setActive(null)}
+                onFocus={() => setActive(s.key)}
+                onBlur={() => setActive(null)}
+                style={{ '--tone': s.color } as CSSProperties}
+              >
+                <span className="ov-stat-num">
+                  <Pct value={pct(s.value)} />
+                </span>
+                <span className="ov-stat-label">
+                  <i /> {s.label}
+                </span>
+                <span className="ov-stat-amt">
+                  <Money value={s.value} />
+                </span>
+              </button>
+            ))}
           </div>
 
-          <dl className="ov-sum">
-            <div className="ov-pair">
-              <div>
-                <dt>Money in</dt>
-                <dd>
-                  <Count value={f.in} />
-                </dd>
-              </div>
-              <span className="ov-op" aria-hidden>
-                −
-              </span>
-              <div>
-                <dt>Money out</dt>
-                <dd>
-                  <Count value={f.out} />
-                </dd>
-              </div>
-            </div>
-            <div className="ov-kept">
-              <span className="ov-op" aria-hidden>
-                =
-              </span>
-              <div>
-                <dt>Kept in {monthName}</dt>
-                <dd>
-                  <Count value={kept} />
-                </dd>
-              </div>
-            </div>
-          </dl>
-
-          <div className="ov-actions">
-            <button className="btn btn-mint" onClick={() => go('/invoices/new')}>
-              New invoice
+          <div className="ov-cta">
+            <button className="btn btn-primary ov-arrow" onClick={() => go('/invoices/new')}>
+              New invoice <span aria-hidden>→</span>
             </button>
-            <button className="btn btn-ghost-dark" onClick={() => go('/payments')}>
-              Record a payment
+            <button className="btn ov-arrow" onClick={() => go('/payments')}>
+              Record a payment <span aria-hidden>→</span>
             </button>
           </div>
         </div>
-        <Climb width={620} height={300} className="ov-climb" animate key={month} />
+
+        <MoneyDonut
+          parts={parts}
+          active={active}
+          onActive={setActive}
+          center={
+            focus ? (
+              <>
+                <small>{focus.label}</small>
+                <strong>{inr(Math.round(focus.value))}</strong>
+                <small>
+                  {Math.round(pct(focus.value))}% of {f.in >= f.out ? 'money in' : 'money out'}
+                </small>
+              </>
+            ) : (
+              <>
+                <small>Money in</small>
+                <strong>
+                  <Money value={f.in} />
+                </strong>
+                <small>
+                  Out <Money value={f.out} />
+                </small>
+              </>
+            )
+          }
+        />
       </section>
 
       <section className="card ov-chart">
@@ -129,9 +258,9 @@ export function Dashboard() {
           {coming.length === 0 ? (
             <p className="muted">Nothing due. All clear.</p>
           ) : (
-            <ul className="ov-list">
-              {coming.map((c) => (
-                <li key={c.key}>
+            <ul className="ov-list" key={`c${month}`}>
+              {coming.map((c, i) => (
+                <li key={c.key} style={{ '--i': i } as CSSProperties}>
                   <span className="ov-date">{dayMonth(c.date)}</span>
                   <span className="ov-what">
                     {c.title}
@@ -154,11 +283,11 @@ export function Dashboard() {
           {latest.length === 0 ? (
             <p className="muted">No invoices in {monthName} yet.</p>
           ) : (
-            <ul className="ov-list">
-              {latest.map((inv) => {
+            <ul className="ov-list" key={`l${month}`}>
+              {latest.map((inv, i) => {
                 const client = clientById(inv.clientId);
                 return (
-                  <li key={inv.id}>
+                  <li key={inv.id} style={{ '--i': i } as CSSProperties}>
                     <button onClick={() => go(`/invoices/${inv.id}`)}>
                       <span className="ov-date">{dayMonth(inv.date)}</span>
                       <span className="ov-what">

@@ -4431,102 +4431,324 @@ textarea.input {
   box-shadow: 0 20px 40px -16px rgba(17, 19, 17, 0.6);
 }
 
-/* ---- Overview: in − out = kept ------------------------------------------ */
-.ov {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
+/* ---- Overview: where the month's money went ---------------------------- */
+.ov-meta {
   display: flex;
-  min-height: 300px;
-  border-radius: 22px;
-  background: var(--deep);
-  color: #e8f0e6;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  font-size: 12.5px;
+  color: var(--ink-3);
 }
-.ov-copy {
+.ov-meta-name,
+.ov-meta-end {
+  letter-spacing: 0.02em;
+}
+.ov-older {
+  width: auto;
+  height: 34px;
+  font-size: 13px;
+}
+.ov-chips {
+  position: relative;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ov-chips::-webkit-scrollbar {
+  display: none;
+}
+.ov-chips button {
   position: relative;
   z-index: 1;
-  flex: 1;
-  min-width: 0;
+  flex: none;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color 0.3s;
+}
+.ov-chips button.on {
+  color: var(--mint);
+}
+.ov-chip-mark {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  bottom: 4px;
+  border-radius: 999px;
+  background: var(--deep);
+  transition: transform 0.45s var(--ease), width 0.45s var(--ease);
+}
+
+/* The split: words and numbers left, the ring on a Deep panel right */
+.ov-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.ov-left {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 30px 36px 32px;
+  gap: 22px;
+  padding: 34px 38px 34px;
+  min-width: 0;
 }
-.ov-climb {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 40%;
-  height: auto;
-  max-height: 100%;
-  opacity: 0.9;
-  z-index: 0;
-  pointer-events: none;
-}
-.ov-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.ov-eyebrow {
-  margin: 0;
-  font-size: 13px;
-  color: #aeb8ab;
-}
-.ov-month {
-  height: 38px;
-  min-width: 170px;
-}
-.ov-sum {
-  display: grid;
-  gap: 18px;
-  margin: 0;
-  max-width: 62%;
-}
-.ov-pair,
-.ov-kept {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px 20px;
-  flex-wrap: wrap;
-}
-.ov-sum dt {
+.ov-tag {
+  align-self: flex-start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--mint);
+  color: var(--deep);
   font-size: 12.5px;
-  color: #aeb8ab;
-  margin-bottom: 4px;
+  font-weight: 500;
 }
-.ov-sum dd {
+.ov-title {
   margin: 0;
-  font-size: clamp(22px, 2.3vw, 30px);
-  font-stretch: 125%;
+  font-size: clamp(34px, 3.6vw, 52px);
+  line-height: 1.02;
   font-weight: 400;
-  line-height: 1.05;
-  color: #fff;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.ov-op {
-  font-size: clamp(20px, 2.2vw, 28px);
-  line-height: 1.05;
-  color: #6f7c6c;
-}
-.ov-kept .ov-op {
-  font-size: clamp(32px, 4vw, 52px);
-}
-.ov-kept dt {
-  color: var(--mint);
-}
-.ov-kept dd {
-  font-size: clamp(40px, 5.2vw, 68px);
-  color: var(--mint);
+  font-stretch: 125%;
   letter-spacing: -0.02em;
+  color: var(--ink);
+  animation: ov-rise 0.7s var(--ease) both;
 }
-.ov-actions {
+@keyframes ov-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ov-lede {
+  margin: -6px 0 0;
+  max-width: 440px;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.ov-lede b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ov-mint-ink {
+  box-shadow: inset 0 -0.42em 0 var(--mint);
+}
+.ov-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 18px;
+}
+.ov-stat {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 12px 12px 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: default;
+  transition: opacity 0.3s;
+}
+.ov-stat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 2px;
+  width: 0;
+  background: var(--deep);
+  transition: width 0.45s var(--ease);
+}
+.ov-stat.on::before {
+  width: 100%;
+}
+.ov-stat.dim {
+  opacity: 0.45;
+}
+.ov-stat:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.ov-stat-num {
+  font-size: clamp(32px, 3vw, 44px);
+  line-height: 1;
+  font-weight: 400;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.ov-unit {
+  margin-left: 1px;
+  color: #3c8a4c;
+}
+.ov-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.ov-stat-label i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--tone);
+  box-shadow: inset 0 0 0 1px rgba(17, 19, 17, 0.25);
+}
+.ov-stat-amt {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ov-cta {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+  margin-top: auto;
 }
+.ov-arrow span {
+  display: inline-block;
+  margin-left: 4px;
+  transition: transform 0.3s var(--ease);
+}
+.ov-arrow:hover span {
+  transform: translateX(4px);
+}
+
+/* The Deep panel with the ring; tilts a little with the pointer */
+.md-panel {
+  --rx: 0deg;
+  --ry: 0deg;
+  --px: 0px;
+  --py: 0px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 460px;
+  padding: 28px;
+  background:
+    radial-gradient(70% 60% at 50% 45%, rgba(177, 247, 187, 0.1), transparent 70%),
+    var(--deep);
+  perspective: 900px;
+}
+.md-lines {
+  position: absolute;
+  right: -70px;
+  bottom: -30px;
+  width: 620px;
+  opacity: 0.35;
+  z-index: -1;
+  pointer-events: none;
+  transition: transform 0.6s var(--ease);
+}
+.md-lines svg {
+  width: 100%;
+  height: auto;
+}
+.md-panel.tilting .md-lines {
+  transform: translate(var(--px), var(--py));
+}
+.md-stage {
+  position: relative;
+  width: min(100%, 360px);
+  aspect-ratio: 1;
+  transition: transform 0.6s var(--ease);
+  animation: ov-spin-in 1s var(--ease) both;
+}
+@keyframes ov-spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(-20deg) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.md-panel.tilting .md-stage {
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.12s linear;
+}
+.md-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35));
+}
+.md-orbit {
+  fill: none;
+  stroke: rgba(232, 240, 230, 0.14);
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+  transform-origin: center;
+  animation: ov-orbit 60s linear infinite;
+}
+@keyframes ov-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.md-slice {
+  cursor: pointer;
+  transition: transform 0.35s var(--ease), opacity 0.3s;
+}
+.md-slice.dim {
+  opacity: 0.35;
+}
+.md-slice.on {
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
+}
+.md-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+  color: #e8f0e6;
+}
+.md-center small {
+  font-size: 12px;
+  color: #aeb8ab;
+}
+.md-center strong {
+  font-size: clamp(20px, 2.1vw, 26px);
+  font-weight: 400;
+  font-stretch: 112%;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kept, month by month */
 .ov-chart {
   margin-top: 16px;
 }
@@ -4560,7 +4782,24 @@ textarea.input {
 }
 .kc-bar {
   fill: var(--deep);
-  transition: fill 0.2s;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: kc-grow 0.7s var(--ease) both;
+  transition: fill 0.25s;
+}
+.kc-col:nth-child(2) .kc-bar { animation-delay: 40ms; }
+.kc-col:nth-child(3) .kc-bar { animation-delay: 80ms; }
+.kc-col:nth-child(4) .kc-bar { animation-delay: 120ms; }
+.kc-col:nth-child(5) .kc-bar { animation-delay: 160ms; }
+.kc-col:nth-child(6) .kc-bar { animation-delay: 200ms; }
+.kc-col:nth-child(7) .kc-bar { animation-delay: 240ms; }
+@keyframes kc-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: none;
+  }
 }
 .kc-col.on .kc-bar {
   fill: var(--mint);
@@ -4617,6 +4856,8 @@ textarea.input {
 .kc-tip-kept b {
   color: var(--mint);
 }
+
+/* Coming up · Latest invoices */
 .ov-lists {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -4642,6 +4883,18 @@ textarea.input {
 .ov-list li {
   padding: 11px 0;
   border-top: 1px solid var(--line);
+  animation: ov-row 0.5s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+@keyframes ov-row {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .ov-list li:has(button) {
   display: block;
@@ -4654,6 +4907,10 @@ textarea.input {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: transform 0.25s var(--ease);
+}
+.ov-list button:hover {
+  transform: translateX(3px);
 }
 .ov-date {
   font-size: 12.5px;
@@ -4680,44 +4937,62 @@ textarea.input {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+@media (max-width: 1100px) {
+  .ov-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .md-panel {
+    min-height: 380px;
+  }
+}
 @media (max-width: 900px) {
-  .ov-copy {
-    padding: 22px 18px 24px;
-    gap: 22px;
-  }
-  .ov-climb {
-    width: 80%;
-    opacity: 0.35;
-  }
-  .ov-month {
-    min-width: 0;
-  }
-  .ov-row {
+  .ov-meta {
     flex-direction: column;
     align-items: stretch;
   }
-  .ov-month {
-    width: 100%;
-  }
-  .ov-sum {
-    max-width: none;
-    gap: 16px;
-  }
-  .ov-op {
+  .ov-meta-name,
+  .ov-meta-end {
     display: none;
   }
-  .ov-pair {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 12px;
+  .ov-older {
+    width: 100%;
   }
-  .ov-pair dd {
-    font-size: 20px;
+  .ov-left {
+    padding: 24px 18px;
+    gap: 18px;
+  }
+  .ov-stats {
+    gap: 0 14px;
+  }
+  .ov-stat-num {
+    font-size: 30px;
+  }
+  .md-panel {
+    min-height: 0;
+    padding: 22px 18px 26px;
+  }
+  .md-stage {
+    width: min(100%, 300px);
   }
   .ov-lists {
     grid-template-columns: minmax(0, 1fr);
   }
-  .ov-actions .btn {
+  .ov-cta .btn {
     flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-title,
+  .md-stage,
+  .kc-bar,
+  .ov-list li,
+  .md-orbit {
+    animation: none;
+  }
+  .ov-chip-mark,
+  .md-slice,
+  .md-lines {
+    transition: none;
   }
 }
