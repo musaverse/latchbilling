@@ -15,7 +15,7 @@ type Tab = 'all' | PaymentCategory | 'due';
 
 /** Money out: every payment the company makes, by category. */
 export function Payments() {
-  const { payments, payees, invoices, company, clientById, savePayment, deletePayment, runPayroll, me } = useStore();
+  const { payments, payees, invoices, company, clientById, savePayment, deletePayment, payrollPlan, runPayroll, undoPayroll, me } = useStore();
   const owner = me.role === 'owner';
   const months = useMemo(() => {
     const set = new Set([...payments.map((p) => monthKey(p.date)), ...invoices.map((i) => monthKey(i.date)), monthKey(todayIso())]);
@@ -33,9 +33,14 @@ export function Payments() {
   const cats = CATEGORIES.filter((c) => inMonth.some((p) => p.category === c.key));
   const monthName = monthLabel(month).split(' ')[0];
 
-  const payroll = () => {
-    const added = runPayroll(month);
-    alert(added ? `Added ${added} salary and fee entries for ${monthLabel(month)} as "Still to pay". Mark each one paid when the money goes.` : `Payroll for ${monthLabel(month)} is already in.`);
+  const [plan, setPlan] = useState<Payment[] | null>(null);
+  const ran = payments.filter((p) => p.payroll === month);
+  const ranDue = ran.filter((p) => p.status === 'due');
+  const undo = () => {
+    const paid = ran.length - ranDue.length;
+    const msg = `Remove the ${ranDue.length} unpaid ${ranDue.length === 1 ? 'entry' : 'entries'} that Run payroll added for ${monthLabel(month)}?${paid ? ` ${paid} already marked paid will stay.` : ''}`;
+    if (!confirm(msg)) return;
+    undoPayroll(month);
   };
 
   return (
@@ -47,7 +52,7 @@ export function Payments() {
         actions={
           <>
             {owner && (
-              <button className="btn" onClick={payroll}>
+              <button className="btn" onClick={() => setPlan(payrollPlan(month))}>
                 Run {monthName} payroll
               </button>
             )}
@@ -60,6 +65,17 @@ export function Payments() {
           </>
         }
       />
+
+      {owner && ranDue.length > 0 && (
+        <div className="card payroll-bar" role="status">
+          <span>
+            <b>{monthName} payroll is in:</b> {ranDue.length} {ranDue.length === 1 ? 'entry' : 'entries'} still to pay, {inr(ranDue.reduce((t, p) => t + netPaid(p), 0))} in all.
+          </span>
+          <button className="btn btn-ghost" onClick={undo}>
+            Undo payroll
+          </button>
+        </div>
+      )}
 
       <div className="toolbar">
         <select className="input" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
@@ -226,6 +242,54 @@ export function Payments() {
           </section>
         </aside>
       </div>
+
+      {plan && (
+        <Modal title={`Run ${monthLabel(month)} payroll`} onClose={() => setPlan(null)}>
+          {plan.length === 0 ? (
+            <p className="muted">Everyone's pay for {monthLabel(month)} is already in, or no active employee or consultant has a monthly amount set (Team &amp; payees).</p>
+          ) : (
+            <>
+              <p className="muted payroll-intro">
+                This adds one entry per person below, marked <b>Still to pay</b>. Nothing leaves the bank: mark each one paid when you transfer it. You can undo this afterwards.
+              </p>
+              <ul className="payroll-list">
+                {plan.map((p) => (
+                  <li key={p.id}>
+                    <span>
+                      <b>{p.payeeName}</b>
+                      <small>
+                        {p.category === 'salary' ? 'Salary' : 'Consultant fee'} {inr(p.amount)} ·{' '}
+                        {p.pt ? `less ${inr(p.pt)} prof. tax` : p.tds ? `less ${inr(p.tds)} TDS` : 'no deduction'}
+                      </small>
+                    </span>
+                    <b className="num">{inr(netPaid(p))}</b>
+                  </li>
+                ))}
+                <li className="total">
+                  <span>To pay in all</span>
+                  <b className="num">{inr(plan.reduce((t, p) => t + netPaid(p), 0))}</b>
+                </li>
+              </ul>
+            </>
+          )}
+          <div className="form-actions">
+            <button className="btn btn-ghost" onClick={() => setPlan(null)}>
+              {plan.length ? 'Cancel' : 'Close'}
+            </button>
+            {plan.length > 0 && (
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  runPayroll(month);
+                  setPlan(null);
+                }}
+              >
+                Add {plan.length} {plan.length === 1 ? 'entry' : 'entries'}
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
 
       {editing && (
         <Modal title={editing === 'new' ? 'New payment' : 'Edit payment'} onClose={() => setEditing(null)}>

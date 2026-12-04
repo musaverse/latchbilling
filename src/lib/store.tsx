@@ -33,8 +33,12 @@ interface Store extends Data {
   deletePayee: (id: string) => boolean;
   savePayment: (payment: Payment) => void;
   deletePayment: (id: string) => void;
+  /** The salary and fee entries Run payroll would add for the month (nothing is saved). */
+  payrollPlan: (month: string) => Payment[];
   /** Creates due salary and fee entries for the month; returns how many were added. */
   runPayroll: (month: string) => number;
+  /** Removes the month's payroll entries that are still unpaid; paid ones stay. */
+  undoPayroll: (month: string) => { removed: number; keptPaid: number };
   saveInvoice: (invoice: Invoice) => void;
   deleteInvoice: (id: string) => void;
   saveClient: (client: Client) => void;
@@ -173,34 +177,20 @@ export function StoreProvider({ me, children }: { me: Me; children: ReactNode })
         setData((d) => d && { ...d, payments: d.payments.filter((p) => p.id !== id) });
         send(`/api/payments/${id}`, 'DELETE');
       },
+      payrollPlan: (month) => payrollPlan(data, month),
       runPayroll: (month) => {
-        const today = new Date().toISOString().slice(0, 10);
-        const fresh: Payment[] = [];
-        for (const p of data.payees) {
-          if (!p.active || !(p.monthlyAmount > 0) || (p.kind !== 'employee' && p.kind !== 'consultant')) continue;
-          const category = KINDS.find((k) => k.key === p.kind)!.category;
-          if (data.payments.some((x) => x.payeeId === p.id && x.forMonth === month && x.category === category)) continue;
-          const label = CATEGORIES.find((c) => c.key === category)!.label;
-          fresh.push({
-            id: uid(),
-            date: today,
-            category,
-            payeeId: p.id,
-            payeeName: p.name,
-            description: `${category === 'salary' ? 'Salary' : label} for ${new Date(month + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
-            amount: p.monthlyAmount,
-            gst: 0,
-            ...deductionsFor(p, p.monthlyAmount),
-            mode: 'bank',
-            reference: '',
-            status: 'due',
-            forMonth: month,
-            createdAt: new Date().toISOString(),
-          });
-        }
+        const fresh = payrollPlan(data, month);
         setData((d) => d && { ...d, payments: [...d.payments, ...fresh] });
         fresh.forEach((p) => send(`/api/payments/${p.id}`, 'PUT', p));
         return fresh.length;
+      },
+      undoPayroll: (month) => {
+        const ran = data.payments.filter((p) => p.payroll === month);
+        const gone = ran.filter((p) => p.status === 'due');
+        const ids = new Set(gone.map((p) => p.id));
+        setData((d) => d && { ...d, payments: d.payments.filter((p) => !ids.has(p.id)) });
+        gone.forEach((p) => send(`/api/payments/${p.id}`, 'DELETE'));
+        return { removed: gone.length, keptPaid: ran.length - gone.length };
       },
       leftover: leftover ? { clients: leftover.clients.length, invoices: leftover.invoices.length } : null,
       moveLeftover: async () => {
@@ -262,4 +252,34 @@ export function useStore(): Store {
   const s = useContext(StoreContext);
   if (!s) throw new Error('useStore must be used inside StoreProvider');
   return s;
+}
+
+/** Due salary and fee entries for every active employee and consultant not yet in for the month. */
+function payrollPlan(data: Data, month: string): Payment[] {
+  const today = new Date().toISOString().slice(0, 10);
+  const fresh: Payment[] = [];
+  for (const p of data.payees) {
+    if (!p.active || !(p.monthlyAmount > 0) || (p.kind !== 'employee' && p.kind !== 'consultant')) continue;
+    const category = KINDS.find((k) => k.key === p.kind)!.category;
+    if (data.payments.some((x) => x.payeeId === p.id && x.forMonth === month && x.category === category)) continue;
+    const label = CATEGORIES.find((c) => c.key === category)!.label;
+    fresh.push({
+      id: uid(),
+      date: today,
+      category,
+      payeeId: p.id,
+      payeeName: p.name,
+      description: `${category === 'salary' ? 'Salary' : label} for ${new Date(month + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
+      amount: p.monthlyAmount,
+      gst: 0,
+      ...deductionsFor(p, p.monthlyAmount),
+      mode: 'bank',
+      reference: '',
+      status: 'due',
+      forMonth: month,
+      payroll: month,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  return fresh;
 }

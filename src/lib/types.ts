@@ -170,5 +170,7 @@ export interface Payment {
   status: 'paid' | 'due';
   /** The month the payment is for, yyyy-mm (salary for October paid in November). */
   forMonth: string;
+  /** Set on entries made by Run payroll (the yyyy-mm it ran for), so that run can be undone. */
+  payroll?: string;
   createdAt: string;
 }
