@@ -19,6 +19,42 @@
   --ice-deep: #2e3542;
   --lilac: #d8ccff;
   --lilac-deep: #37323f;
+  /* Brand ramps (Lookbook palette): step 0 is the dark expression, step 10 the light one, even steps between. */
+  --green-0: #333a32;
+  --green-1: #404d40;
+  --green-2: #4c604d;
+  --green-3: #59735b;
+  --green-4: #658669;
+  --green-5: #729876;
+  --green-6: #7fab84;
+  --green-7: #8bbe92;
+  --green-8: #98d1a0;
+  --green-9: #a4e4ad;
+  --green-10: #b1f7bb;
+  --ice-0: #2e3542;
+  --ice-1: #3b4655;
+  --ice-2: #495868;
+  --ice-3: #56697b;
+  --ice-4: #647a8e;
+  --ice-5: #718ca0;
+  --ice-6: #7e9db3;
+  --ice-7: #8caec6;
+  --ice-8: #99bfd9;
+  --ice-9: #a7d1ec;
+  --ice-10: #b4e2ff;
+  --lilac-0: #37323f;
+  --lilac-1: #474152;
+  --lilac-2: #575165;
+  --lilac-3: #676079;
+  --lilac-4: #77708c;
+  --lilac-5: #887f9f;
+  --lilac-6: #988eb2;
+  --lilac-7: #a89ec5;
+  --lilac-8: #b8add9;
+  --lilac-9: #c8bdec;
+  --lilac-10: #d8ccff;
+  --ice-soft: #e1f3ff;
+  --lilac-soft: #efebff;
   --danger: #b5382f;
   --warn-bg: #fff6e3;
   --warn-line: #f0d499;
@@ -4108,7 +4144,7 @@ textarea.input {
   display: block;
   height: 8px;
   border-radius: 0 4px 4px 0;
-  background: var(--deep);
+  background: var(--bar, var(--deep));
 }
 .dash-three {
   display: grid;
@@ -4313,10 +4349,25 @@ textarea.input {
   background: var(--surface-2);
   border: 1px solid var(--line);
 }
-.cat-salary,
-.cat-consultant {
+.cat-salary {
   background: var(--mint-soft);
   border-color: #c5efcb;
+  color: var(--green-1);
+}
+.cat-consultant {
+  background: var(--ice-soft);
+  border-color: #c9e8fb;
+  color: var(--ice-1);
+}
+.cat-product,
+.cat-service,
+.cat-rent,
+.cat-welfare,
+.cat-travel,
+.cat-misc {
+  background: var(--lilac-soft);
+  border-color: #e0d8ff;
+  color: var(--lilac-1);
 }
 .st {
   font-size: 12px;
@@ -4590,7 +4641,7 @@ textarea.input {
   top: -1px;
   height: 2px;
   width: 0;
-  background: var(--deep);
+  background: var(--tone-ink, var(--deep));
   transition: width 0.45s var(--ease);
 }
 .ov-stat.on::before {
@@ -4614,7 +4665,7 @@ textarea.input {
 }
 .ov-unit {
   margin-left: 1px;
-  color: #3c8a4c;
+  color: var(--tone-ink, #3c8a4c);
 }
 .ov-stat-label {
   display: inline-flex;
@@ -4772,7 +4823,7 @@ textarea.input {
   transition: fill 0.25s;
 }
 .kc-fill {
-  fill: var(--deep);
+  fill: var(--kc-step, var(--green-3));
   transform-box: fill-box;
   transform-origin: 50% 100%;
   animation: kc-grow 0.8s var(--ease) both;
@@ -4796,7 +4847,7 @@ textarea.input {
   fill: #e3e7dd;
 }
 .kc-col.hover:not(.on) .kc-fill {
-  fill: #4b5a4a;
+  fill: var(--green-1);
 }
 .kc-col.on .kc-fill {
   fill: var(--mint);
@@ -4805,7 +4856,16 @@ textarea.input {
   fill: var(--mint-soft);
 }
 .kc-col.neg .kc-fill {
-  fill: #c4b2ff;
+  fill: var(--lilac-8);
+}
+.kc-col.neg .kc-track {
+  fill: var(--lilac-soft);
+}
+.kc-col.neg .kc-pill rect {
+  fill: var(--lilac-0);
+}
+.kc-col.neg .kc-pill text {
+  fill: var(--lilac-10);
 }
 .kc-pill rect {
   fill: var(--deep);
@@ -4844,6 +4904,20 @@ textarea.input {
 .kc-tip span {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+}
+.kc-tip span i {
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  flex: none;
+}
+.kc-tip span em {
+  font-style: normal;
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
 }
 .kc-tip b {
   color: #fff;
@@ -4858,7 +4932,27 @@ textarea.input {
   color: var(--mint);
 }
 
-/* Coming up · Latest invoices */
+/* Coming up · Latest invoices. The bar before the date says what kind: tax Lilac, payment Ice, invoice Mint. */
+.ov-date::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 4px;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 2px;
+  background: var(--kind, var(--mint));
+}
+.ov-kind-tax {
+  --kind: var(--lilac-7);
+}
+.ov-kind-pay {
+  --kind: var(--ice-7);
+}
+.ov-kind-inv {
+  --kind: var(--green-8);
+}
 .ov-lists {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -4914,6 +5008,8 @@ textarea.input {
   transform: translateX(3px);
 }
 .ov-date {
+  position: relative;
+  padding-left: 12px;
   font-size: 12.5px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;

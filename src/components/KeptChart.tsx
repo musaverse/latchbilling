@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { inrShort } from './Charts';
 
 export interface KeptPoint {
@@ -13,7 +13,7 @@ const full = (n: number) => `${n < 0 ? '−' : ''}₹${new Intl.NumberFormat('en
 /**
  * What was kept each month (in − out), as capsules filling a light track.
  * The chosen month fills in Mint with its amount in a pill above; hover for in and out.
- * A month that spent more than it earned shows an empty track with a Lilac sliver and a minus amount.
+ * Earlier months walk the Green ramp, darker for older ones. A month that spent more than it earned shows a Lilac track and sliver and a minus amount.
  */
 export function KeptChart({ data, active, onPick }: { data: KeptPoint[]; active: string; onPick: (key: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -52,7 +52,16 @@ export function KeptChart({ data, active, onPick }: { data: KeptPoint[]; active:
           return (
             <g key={d.key} className={`kc-col${on ? ' on' : ''}${hover === i ? ' hover' : ''}${v <= 0 ? ' neg' : ''}`} style={{ animationDelay: `${i * 50}ms` }}>
               <rect x={x0} y={top} width={bar} height={trackH} rx={bar / 2} className="kc-track" />
-              <rect x={x0} y={base - fillH} width={bar} height={fillH} rx={bar / 2} className="kc-fill" />
+              <rect
+                x={x0}
+                y={base - fillH}
+                width={bar}
+                height={fillH}
+                rx={bar / 2}
+                className="kc-fill"
+                // Older months walk down the Green ramp (steps 2 to 7); the chosen month is Mint (step 10).
+                style={{ '--kc-step': `var(--green-${Math.min(7, 2 + Math.round((i * 5) / Math.max(1, data.length - 1)))})` } as CSSProperties}
+              />
               {(on || hover === i) && (
                 <g className="kc-pill">
                   <rect x={cx - pillW / 2} y={Math.max(2, base - fillH - 30)} width={pillW} height={22} rx={11} />
@@ -73,10 +82,18 @@ export function KeptChart({ data, active, onPick }: { data: KeptPoint[]; active:
         <div className="kc-tip" style={{ left: Math.min(width - 180, Math.max(0, band * hover + band / 2 + bar / 2 + 10 > width - 180 ? band * hover + band / 2 - bar / 2 - 190 : band * hover + band / 2 + bar / 2 + 10)) }}>
           <strong>{tip.label}</strong>
           <span>
-            In <b>{full(tip.in)}</b>
+            <em>
+              <i style={{ background: 'var(--mint)' }} />
+              In
+            </em>
+            <b>{full(tip.in)}</b>
           </span>
           <span>
-            Out <b>{full(tip.out)}</b>
+            <em>
+              <i style={{ background: 'var(--ice)' }} />
+              Out
+            </em>
+            <b>{full(tip.out)}</b>
           </span>
           <span className="kc-tip-kept">
             Kept <b>{full(tip.in - tip.out)}</b>

@@ -55,7 +55,9 @@ No test suite yet. Verify UI changes in a browser at desktop (1440×900) and pho
 
 - **Colour:**
   - Deep `#333A32` and Mint `#B1F7BB` are the core.
-  - Ice (`#2E3542` / `#B4E2FF`) and Lilac (`#37323F` / `#D8CCFF`) are expressions. Today they are used for IGST and export badges.
+  - Ice (`#2E3542` / `#B4E2FF`) and Lilac (`#37323F` / `#D8CCFF`) are expressions, used for IGST and export badges and in the money views.
+  - Each family has an 11-step ramp from its dark to its light value (the Lookbook strips): `--green-0…10`, `--ice-0…10`, `--lilac-0…10` in `styles.css`, plus `--ice-soft` / `--lilac-soft` tints. Pick colours from these rather than inventing new ones.
+  - Money colours: Kept = Mint, Salaries = Deep green, Consultants = Ice, Other costs = Lilac (Overview ring and shares, Payments chips and bars). Coming up marks tax in Lilac and payments in Ice; Kept-by-month walks the Green ramp to Mint.
 - **Type:** Archivo, with headlines at `font-stretch: 125%` (Archivo Wide). Headlines are regular weight, never bold, with a small grey intro above them.
 - **Geometry:**
   - Every graphic device uses one stroke weight and the 57° latch angle.
@@ -82,4 +84,4 @@ No test suite yet. Verify UI changes in a browser at desktop (1440×900) and pho
 - **TDS default per client:** proposed (2% under the contracts rules vs 10% for professional fees); confirm with the user's CA.
 - **Payment tracking:** paid or pending, TDS actually deducted.
 - **Server PDF and emailing invoices.**
-- **Brand colours:** the user's brand colour screenshot and a spacing screenshot never arrived. Ask for them again before changing colours.
+- **Spacing:** the user's spacing screenshot never arrived.

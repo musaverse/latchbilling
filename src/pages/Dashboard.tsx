@@ -9,12 +9,16 @@ import { netPaid, payeeName } from '../lib/payments';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
 
-/** Piece colours on the white card: one Deep→Mint family; Kept is the bright one. */
-const TONE: Record<string, string> = {
-  kept: '#b1f7bb',
-  salary: '#333a32',
-  consultant: '#6d7c6a',
-  other: '#b9c4b5',
+/**
+ * Piece colours, from the brand palette: Kept is Mint (core), Salaries Deep green (core),
+ * Consultants Ice and Other costs Lilac (the expressions). `ink` is a darker step of the
+ * same family, for the % sign and the underline, so it reads on white.
+ */
+const TONE: Record<string, { fill: string; ink: string }> = {
+  kept: { fill: '#b1f7bb', ink: '#59735b' },
+  salary: { fill: '#333a32', ink: '#333a32' },
+  consultant: { fill: '#b4e2ff', ink: '#56697b' },
+  other: { fill: '#d8ccff', ink: '#676079' },
 };
 
 function Money({ value }: { value: number }) {
@@ -78,10 +82,10 @@ export function Dashboard() {
   const kept = f.in - f.out;
   const base = Math.max(f.in, f.out);
   const parts: RingPart[] = [
-    { key: 'kept', label: 'Kept', value: Math.max(0, kept), color: TONE.kept },
-    { key: 'salary', label: 'Salaries', value: salary, color: TONE.salary },
-    { key: 'consultant', label: 'Consultants', value: consultant, color: TONE.consultant },
-    { key: 'other', label: 'Other costs', value: other, color: TONE.other },
+    { key: 'kept', label: 'Kept', value: Math.max(0, kept), color: TONE.kept.fill },
+    { key: 'salary', label: 'Salaries', value: salary, color: TONE.salary.fill },
+    { key: 'consultant', label: 'Consultants', value: consultant, color: TONE.consultant.fill },
+    { key: 'other', label: 'Other costs', value: other, color: TONE.other.fill },
   ];
   const stats = parts.filter((p) => p.key === 'kept' || p.key === 'other' || owner);
   const [active, setActive] = useState<string | null>(null);
@@ -92,11 +96,12 @@ export function Dashboard() {
   const [y, m] = month.split('-').map(Number);
   const nextKey = `${y + (m === 12 ? 1 : 0)}-${String((m % 12) + 1).padStart(2, '0')}`;
   const coming = [
-    { key: 'tds', date: `${nextKey}-07`, title: 'Deposit TDS', note: `Deducted in ${monthName}`, amount: f.tdsDeducted },
-    { key: 'gst', date: `${nextKey}-20`, title: 'Pay GST', note: 'GSTR-3B, after input credit', amount: Math.max(0, f.gstOut - f.gstIn) },
+    { key: 'tds', kind: 'tax', date: `${nextKey}-07`, title: 'Deposit TDS', note: `Deducted in ${monthName}`, amount: f.tdsDeducted },
+    { key: 'pt', kind: 'tax', date: `${nextKey}-20`, title: 'Pay professional tax', note: `Kept back from ${monthName} salaries`, amount: f.ptDeducted },
+    { key: 'gst', kind: 'tax', date: `${nextKey}-20`, title: 'Pay GST', note: 'GSTR-3B, after input credit', amount: Math.max(0, f.gstOut - f.gstIn) },
     ...payments
       .filter((p) => p.status === 'due')
-      .map((p) => ({ key: p.id, date: p.date, title: payeeName(p, payees), note: p.description || 'Payment due', amount: netPaid(p) })),
+      .map((p) => ({ key: p.id, kind: 'pay', date: p.date, title: payeeName(p, payees), note: p.description || 'Payment due', amount: netPaid(p) })),
   ]
     .filter((x) => x.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -182,7 +187,7 @@ export function Dashboard() {
                 onPointerLeave={() => setActive(null)}
                 onFocus={() => setActive(s.key)}
                 onBlur={() => setActive(null)}
-                style={{ '--tone': s.color } as CSSProperties}
+                style={{ '--tone': s.color, '--tone-ink': TONE[s.key].ink } as CSSProperties}
               >
                 <span className="ov-stat-num">
                   <Pct value={pct(s.value)} />
@@ -259,7 +264,7 @@ export function Dashboard() {
             <ul className="ov-list" key={`c${month}`}>
               {coming.map((c, i) => (
                 <li key={c.key} style={{ '--i': i } as CSSProperties}>
-                  <span className="ov-date">{dayMonth(c.date)}</span>
+                  <span className={`ov-date ov-kind-${c.kind}`}>{dayMonth(c.date)}</span>
                   <span className="ov-what">
                     {c.title}
                     <small>{c.note}</small>
@@ -287,7 +292,7 @@ export function Dashboard() {
                 return (
                   <li key={inv.id} style={{ '--i': i } as CSSProperties}>
                     <button onClick={() => go(`/invoices/${inv.id}`)}>
-                      <span className="ov-date">{dayMonth(inv.date)}</span>
+                      <span className="ov-date ov-kind-inv">{dayMonth(inv.date)}</span>
                       <span className="ov-what">
                         {client?.name ?? '—'}
                         <small className="mono">{inv.number}</small>

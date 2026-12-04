@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 /** Money in and money out: validated pair (blue / amber), readable with colour blindness. */
@@ -139,7 +140,7 @@ export function InOutChart({ data, active, onPick }: { data: InOutPoint[]; activ
 }
 
 /** Horizontal bars, one hue, value at the tip. For "where it went" and "who paid". */
-export function HBars({ rows, empty = 'Nothing yet.' }: { rows: { label: string; value: number; hint?: string }[]; empty?: string }) {
+export function HBars({ rows, empty = 'Nothing yet.' }: { rows: { label: string; value: number; hint?: string; color?: string }[]; empty?: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   if (!rows.length) return <p className="muted">{empty}</p>;
   return (
@@ -151,7 +152,7 @@ export function HBars({ rows, empty = 'Nothing yet.' }: { rows: { label: string;
             <b>{inrFull(r.value)}</b>
           </div>
           <div className="hbars-track">
-            <i style={{ width: `${Math.max(1.5, (r.value / max) * 100)}%` }} />
+            <i style={{ width: `${Math.max(1.5, (r.value / max) * 100)}%`, ...(r.color && { '--bar': r.color }) } as CSSProperties} />
           </div>
         </li>
       ))}

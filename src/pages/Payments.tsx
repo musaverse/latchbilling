@@ -208,7 +208,11 @@ export function Payments() {
           <section className="card">
             <h2 className="side-title">Where the money went</h2>
             <HBars
-              rows={CATEGORIES.map((c) => ({ label: c.short, value: f.byCategory[c.key] ?? 0 }))
+              rows={CATEGORIES.map((c) => ({
+                label: c.short,
+                value: f.byCategory[c.key] ?? 0,
+                color: c.key === 'salary' ? 'var(--green-0)' : c.key === 'consultant' ? 'var(--ice-5)' : 'var(--lilac-6)',
+              }))
                 .filter((r) => r.value > 0)
                 .sort((a, b) => b.value - a.value)}
               empty="No payments this month."
