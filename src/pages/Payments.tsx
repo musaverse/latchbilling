@@ -2,13 +2,13 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { HBars } from '../components/Charts';
 import { Modal } from '../components/Modal';
 import { PaymentForm } from '../components/PaymentForm';
-import { Empty, PageHeader } from '../components/ui';
+import { Empty, Field, PageHeader } from '../components/ui';
 import { exportPayments } from '../lib/exportXlsx';
 import { monthFlows } from '../lib/flows';
 import { dayMonth, inr, monthKey, monthLabel, shortDate, todayIso } from '../lib/format';
 import { CATEGORIES, CATEGORY_LABEL, MODES, netPaid, payeeName, ptDueDate, tdsDueDate } from '../lib/payments';
 import { go } from '../lib/router';
-import { useStore } from '../lib/store';
+import { payrollUndoable, useStore, type PayrollOptions } from '../lib/store';
 import type { Payment, PaymentCategory } from '../lib/types';
 
 type Tab = 'all' | PaymentCategory | 'due';
@@ -33,14 +33,16 @@ export function Payments() {
   const cats = CATEGORIES.filter((c) => inMonth.some((p) => p.category === c.key));
   const monthName = monthLabel(month).split(' ')[0];
 
-  const [plan, setPlan] = useState<Payment[] | null>(null);
-  const ran = payments.filter((p) => p.payroll === month);
-  const ranDue = ran.filter((p) => p.status === 'due');
-  const undo = () => {
-    const paid = ran.length - ranDue.length;
-    const msg = `Remove the ${ranDue.length} unpaid ${ranDue.length === 1 ? 'entry' : 'entries'} that Run payroll added for ${monthLabel(month)}?${paid ? ` ${paid} already marked paid will stay.` : ''}`;
-    if (!confirm(msg)) return;
-    undoPayroll(month);
+  const [running, setRunning] = useState(false);
+  // Payroll runs whose entries are dated in this month, and can still be undone.
+  const runs = [...new Set(inMonth.filter(payrollUndoable).map((p) => p.payroll!))].sort().map((m) => {
+    const all = payments.filter((p) => p.payroll === m);
+    const undoable = all.filter(payrollUndoable);
+    return { month: m, undoable, kept: all.length - undoable.length, due: undoable.filter((p) => p.status === 'due').length };
+  });
+  const undo = (r: (typeof runs)[number]) => {
+    const msg = `Remove the ${r.undoable.length} ${r.undoable.length === 1 ? 'entry' : 'entries'} that Run payroll added for ${monthLabel(r.month)}?${r.kept ? ` ${r.kept} you marked paid since will stay.` : ''}`;
+    if (confirm(msg)) undoPayroll(r.month);
   };
 
   return (
@@ -52,8 +54,8 @@ export function Payments() {
         actions={
           <>
             {owner && (
-              <button className="btn" onClick={() => setPlan(payrollPlan(month))}>
-                Run {monthName} payroll
+              <button className="btn" onClick={() => setRunning(true)}>
+                Run payroll
               </button>
             )}
             <button className="btn" disabled={!inMonth.length} onClick={() => exportPayments(inMonth, payees, month)}>
@@ -66,20 +68,22 @@ export function Payments() {
         }
       />
 
-      {owner && ranDue.length > 0 && (
-        <div className="card payroll-bar" role="status">
-          <span>
-            <b>{monthName} payroll is in:</b> {ranDue.length} {ranDue.length === 1 ? 'entry' : 'entries'} still to pay, {inr(ranDue.reduce((t, p) => t + netPaid(p), 0))} in all.
-          </span>
-          <button className="btn btn-ghost" onClick={undo}>
-            Undo payroll
-          </button>
-        </div>
-      )}
+      {owner &&
+        runs.map((r) => (
+          <div className="card payroll-bar" role="status" key={r.month}>
+            <span>
+              <b>{monthLabel(r.month).split(' ')[0]} payroll is in:</b> {r.undoable.length} {r.undoable.length === 1 ? 'entry' : 'entries'}
+              {r.due ? `, ${r.due} still to pay` : ', marked paid'}, {inr(r.undoable.reduce((t, p) => t + netPaid(p), 0))} in all.
+            </span>
+            <button className="btn btn-ghost" onClick={() => undo(r)}>
+              Undo payroll
+            </button>
+          </div>
+        ))}
 
       <div className="toolbar">
         <select className="input" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
-          {months.map((m) => (
+          {(months.includes(month) ? months : [...months, month].sort().reverse()).map((m) => (
             <option key={m} value={m}>
               {monthLabel(m)}
             </option>
@@ -243,51 +247,18 @@ export function Payments() {
         </aside>
       </div>
 
-      {plan && (
-        <Modal title={`Run ${monthLabel(month)} payroll`} onClose={() => setPlan(null)}>
-          {plan.length === 0 ? (
-            <p className="muted">Everyone's pay for {monthLabel(month)} is already in, or no active employee or consultant has a monthly amount set (Team &amp; payees).</p>
-          ) : (
-            <>
-              <p className="muted payroll-intro">
-                This adds one entry per person below, marked <b>Still to pay</b>. Nothing leaves the bank: mark each one paid when you transfer it. You can undo this afterwards.
-              </p>
-              <ul className="payroll-list">
-                {plan.map((p) => (
-                  <li key={p.id}>
-                    <span>
-                      <b>{p.payeeName}</b>
-                      <small>
-                        {p.category === 'salary' ? 'Salary' : 'Consultant fee'} {inr(p.amount)} ·{' '}
-                        {p.pt ? `less ${inr(p.pt)} prof. tax` : p.tds ? `less ${inr(p.tds)} TDS` : 'no deduction'}
-                      </small>
-                    </span>
-                    <b className="num">{inr(netPaid(p))}</b>
-                  </li>
-                ))}
-                <li className="total">
-                  <span>To pay in all</span>
-                  <b className="num">{inr(plan.reduce((t, p) => t + netPaid(p), 0))}</b>
-                </li>
-              </ul>
-            </>
-          )}
-          <div className="form-actions">
-            <button className="btn btn-ghost" onClick={() => setPlan(null)}>
-              {plan.length ? 'Cancel' : 'Close'}
-            </button>
-            {plan.length > 0 && (
-              <button
-                className="btn btn-primary"
-                onClick={() => {
-                  runPayroll(month);
-                  setPlan(null);
-                }}
-              >
-                Add {plan.length} {plan.length === 1 ? 'entry' : 'entries'}
-              </button>
-            )}
-          </div>
+      {running && (
+        <Modal title="Run payroll" onClose={() => setRunning(false)}>
+          <PayrollRun
+            initialMonth={month}
+            plan={payrollPlan}
+            onCancel={() => setRunning(false)}
+            onRun={(m, opts) => {
+              runPayroll(m, opts);
+              setRunning(false);
+              if (opts.date) setMonth(monthKey(opts.date));
+            }}
+          />
         </Modal>
       )}
 
@@ -325,3 +296,98 @@ export function Payments() {
   );
 }
 
+const lastDayOf = (m: string) => {
+  const [y, mo] = m.split('-').map(Number);
+  return `${m}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`;
+};
+
+/** Pick the month (this one or an earlier one), the pay date and whether it is already paid; see the entries first. */
+function PayrollRun({
+  initialMonth,
+  plan,
+  onRun,
+  onCancel,
+}: {
+  initialMonth: string;
+  plan: (month: string, opts: PayrollOptions) => Payment[];
+  onRun: (month: string, opts: PayrollOptions) => void;
+  onCancel: () => void;
+}) {
+  const now = monthKey(todayIso());
+  const defaults = (m: string): PayrollOptions => (m < now ? { date: lastDayOf(m), status: 'paid' } : { date: todayIso(), status: 'due' });
+  const [m, setM] = useState(initialMonth > now ? now : initialMonth);
+  const [opts, setOpts] = useState<PayrollOptions>(defaults(m));
+  const list = m && opts.date ? plan(m, opts) : [];
+  const past = m < now;
+
+  return (
+    <div className="form">
+      <div className="grid-2 payroll-opts">
+        <Field label="Payroll for" hint={past ? 'An earlier month: entries are dated back to it' : undefined}>
+          <input
+            className="input"
+            type="month"
+            max={now}
+            value={m}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (!v) return;
+              setM(v);
+              setOpts(defaults(v));
+            }}
+          />
+        </Field>
+        <Field label={opts.status === 'paid' ? 'Paid on' : 'Due on'} hint={past ? `Defaults to ${shortDate(lastDayOf(m))}, the month's last day` : undefined}>
+          <input className="input" type="date" value={opts.date} onChange={(e) => setOpts((o) => ({ ...o, date: e.target.value }))} />
+        </Field>
+        <Field label="Status" wide>
+          <div className="seg">
+            {(['paid', 'due'] as const).map((st) => (
+              <button type="button" key={st} className={opts.status === st ? 'on' : ''} onClick={() => setOpts((o) => ({ ...o, status: st }))}>
+                {st === 'paid' ? 'Already paid' : 'Still to pay'}
+              </button>
+            ))}
+          </div>
+        </Field>
+      </div>
+      {list.length === 0 ? (
+        <p className="muted">
+          Everyone's pay for {monthLabel(m)} is already in, or no active employee or consultant has a monthly amount set (Team &amp; payees).
+        </p>
+      ) : (
+        <>
+          <p className="muted payroll-intro">
+            Adds one entry per person below, dated {shortDate(opts.date!)} and marked <b>{opts.status === 'paid' ? 'Paid' : 'Still to pay'}</b>. You can undo this afterwards.
+          </p>
+          <ul className="payroll-list">
+            {list.map((p) => (
+              <li key={p.payeeId}>
+                <span>
+                  <b>{p.payeeName}</b>
+                  <small>
+                    {p.category === 'salary' ? 'Salary' : 'Consultant fee'} {inr(p.amount)} · {p.pt ? `less ${inr(p.pt)} prof. tax` : p.tds ? `less ${inr(p.tds)} TDS` : 'no deduction'}
+                  </small>
+                </span>
+                <b className="num">{inr(netPaid(p))}</b>
+              </li>
+            ))}
+            <li className="total">
+              <span>{opts.status === 'paid' ? 'Paid in all' : 'To pay in all'}</span>
+              <b className="num">{inr(list.reduce((t, p) => t + netPaid(p), 0))}</b>
+            </li>
+          </ul>
+        </>
+      )}
+      <div className="form-actions">
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>
+          {list.length ? 'Cancel' : 'Close'}
+        </button>
+        {list.length > 0 && (
+          <button type="button" className="btn btn-primary" onClick={() => onRun(m, opts)}>
+            Add {list.length} {list.length === 1 ? 'entry' : 'entries'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

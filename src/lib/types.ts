@@ -172,5 +172,7 @@ export interface Payment {
   forMonth: string;
   /** Set on entries made by Run payroll (the yyyy-mm it ran for), so that run can be undone. */
   payroll?: string;
+  /** Run payroll added it already marked paid (a past month), so Undo may remove it. */
+  payrollPaid?: boolean;
   createdAt: string;
 }

@@ -34,10 +34,10 @@ interface Store extends Data {
   savePayment: (payment: Payment) => void;
   deletePayment: (id: string) => void;
   /** The salary and fee entries Run payroll would add for the month (nothing is saved). */
-  payrollPlan: (month: string) => Payment[];
-  /** Creates due salary and fee entries for the month; returns how many were added. */
-  runPayroll: (month: string) => number;
-  /** Removes the month's payroll entries that are still unpaid; paid ones stay. */
+  payrollPlan: (month: string, opts?: PayrollOptions) => Payment[];
+  /** Creates salary and fee entries for the month; returns how many were added. */
+  runPayroll: (month: string, opts?: PayrollOptions) => number;
+  /** Removes the month's payroll entries, except ones marked paid by hand since. */
   undoPayroll: (month: string) => { removed: number; keptPaid: number };
   saveInvoice: (invoice: Invoice) => void;
   deleteInvoice: (id: string) => void;
@@ -177,16 +177,16 @@ export function StoreProvider({ me, children }: { me: Me; children: ReactNode })
         setData((d) => d && { ...d, payments: d.payments.filter((p) => p.id !== id) });
         send(`/api/payments/${id}`, 'DELETE');
       },
-      payrollPlan: (month) => payrollPlan(data, month),
-      runPayroll: (month) => {
-        const fresh = payrollPlan(data, month);
+      payrollPlan: (month, opts) => payrollPlan(data, month, opts),
+      runPayroll: (month, opts) => {
+        const fresh = payrollPlan(data, month, opts);
         setData((d) => d && { ...d, payments: [...d.payments, ...fresh] });
         fresh.forEach((p) => send(`/api/payments/${p.id}`, 'PUT', p));
         return fresh.length;
       },
       undoPayroll: (month) => {
         const ran = data.payments.filter((p) => p.payroll === month);
-        const gone = ran.filter((p) => p.status === 'due');
+        const gone = ran.filter(payrollUndoable);
         const ids = new Set(gone.map((p) => p.id));
         setData((d) => d && { ...d, payments: d.payments.filter((p) => !ids.has(p.id)) });
         gone.forEach((p) => send(`/api/payments/${p.id}`, 'DELETE'));
@@ -255,11 +255,23 @@ export function useStore(): Store {
 }
 
 /** Due salary and fee entries for every active employee and consultant not yet in for the month. */
-function payrollPlan(data: Data, month: string): Payment[] {
-  const today = new Date().toISOString().slice(0, 10);
+export interface PayrollOptions {
+  /** Pay date, yyyy-mm-dd. Defaults to today. */
+  date?: string;
+  /** 'paid' for a past month that has already gone out. Defaults to 'due'. */
+  status?: 'paid' | 'due';
+}
+
+/** Undo takes back what Run payroll added: unpaid entries, and ones it added as already paid. */
+export const payrollUndoable = (p: Payment) => !!p.payroll && (p.status === 'due' || !!p.payrollPaid);
+
+function payrollPlan(data: Data, month: string, opts: PayrollOptions = {}): Payment[] {
+  const today = opts.date || new Date().toISOString().slice(0, 10);
+  const status = opts.status ?? 'due';
   const fresh: Payment[] = [];
   for (const p of data.payees) {
     if (!p.active || !(p.monthlyAmount > 0) || (p.kind !== 'employee' && p.kind !== 'consultant')) continue;
+    if (p.since && p.since.slice(0, 7) > month) continue; // Joined after that month.
     const category = KINDS.find((k) => k.key === p.kind)!.category;
     if (data.payments.some((x) => x.payeeId === p.id && x.forMonth === month && x.category === category)) continue;
     const label = CATEGORIES.find((c) => c.key === category)!.label;
@@ -275,9 +287,10 @@ function payrollPlan(data: Data, month: string): Payment[] {
       ...deductionsFor(p, p.monthlyAmount),
       mode: 'bank',
       reference: '',
-      status: 'due',
+      status,
       forMonth: month,
       payroll: month,
+      ...(status === 'paid' && { payrollPaid: true }),
       createdAt: new Date().toISOString(),
     });
   }

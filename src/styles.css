@@ -5129,6 +5129,9 @@ textarea.input {
 .payroll-intro {
   margin: 0 0 14px;
 }
+.payroll-opts {
+  margin-bottom: 16px;
+}
 .payroll-list {
   list-style: none;
   margin: 0;
