@@ -6,12 +6,12 @@ import { Empty, Field, PageHeader } from '../components/ui';
 import { exportPayments } from '../lib/exportXlsx';
 import { monthFlows } from '../lib/flows';
 import { dayMonth, inr, monthKey, monthLabel, shortDate, todayIso } from '../lib/format';
-import { CATEGORIES, CATEGORY_LABEL, MODES, netPaid, payeeName, ptDueDate, tdsDueDate } from '../lib/payments';
+import { CATEGORIES, CATEGORY_LABEL, MODES, needsInvoice, netPaid, payeeName, ptDueDate, tdsDueDate } from '../lib/payments';
 import { go } from '../lib/router';
 import { payrollUndoable, useStore, type PayrollOptions } from '../lib/store';
 import type { Payment, PaymentCategory } from '../lib/types';
 
-type Tab = 'all' | PaymentCategory | 'due';
+type Tab = 'all' | PaymentCategory | 'due' | 'noinv';
 
 /** Money out: every payment the company makes, by category. */
 export function Payments() {
@@ -26,7 +26,7 @@ export function Payments() {
   const [editing, setEditing] = useState<Payment | 'new' | null>(null);
 
   const inMonth = payments.filter((p) => monthKey(p.date) === month).sort((a, b) => b.date.localeCompare(a.date));
-  const list = inMonth.filter((p) => (tab === 'all' ? true : tab === 'due' ? p.status === 'due' : p.category === tab));
+  const list = inMonth.filter((p) => (tab === 'all' ? true : tab === 'due' ? p.status === 'due' : tab === 'noinv' ? needsInvoice(p) : p.category === tab));
   const f = monthFlows([month], invoices, payments, company, clientById).get(month)!;
   const net = f.in - f.out;
   const allDue = payments.filter((p) => p.status === 'due').sort((a, b) => a.date.localeCompare(b.date));
@@ -133,6 +133,11 @@ export function Payments() {
                 Still to pay {inMonth.filter((p) => p.status === 'due').length}
               </button>
             )}
+            {(tab === 'noinv' || inMonth.some(needsInvoice)) && (
+              <button role="tab" aria-selected={tab === 'noinv'} className={tab === 'noinv' ? 'on' : ''} onClick={() => setTab('noinv')}>
+                No invoice no. {inMonth.filter(needsInvoice).length}
+              </button>
+            )}
           </div>
           {list.length === 0 ? (
             <Empty title={inMonth.length ? 'Nothing in this category.' : `No payments in ${monthLabel(month)} yet.`}>
@@ -169,13 +174,19 @@ export function Payments() {
                       <span className="rg-sub">
                         {[p.description, MODES.find((m) => m.key === p.mode)?.label, p.reference].filter(Boolean).join(' · ')}
                       </span>
+                      {p.billNo ? (
+                        <span className="rg-sub bill-no">Invoice {p.billNo}</span>
+                      ) : (
+                        needsInvoice(p) && <span className="bill-missing">Add invoice no.</span>
+                      )}
                     </td>
                     <td>
                       <span className={`cat cat-${p.category}`}>{CATEGORIES.find((c) => c.key === p.category)?.short}</span>
                     </td>
                     <td className="num">
                       <span className="rg-main">{inr(p.amount)}</span>
-                      {(p.tds > 0 || (p.pt ?? 0) > 0) && <span className="rg-sub">Paid out {inr(netPaid(p))}</span>}
+                      <span className={`st st-${p.status} st-inline`}>{p.status === 'paid' ? 'Paid' : 'To pay'}</span>
+                      {(p.tds > 0 || (p.pt ?? 0) > 0) && <span className="rg-sub"><span className="po-long">Paid out</span><span className="po-short">Net</span> {inr(netPaid(p))}</span>}
                     </td>
                     <td className="num">
                       {p.tds > 0 && <span className="rg-sub">TDS {inr(p.tds)}</span>}

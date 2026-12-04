@@ -76,6 +76,7 @@ export async function exportPayments(payments: Payment[], payees: Payee[], month
       PAN: payee?.pan ?? '',
       GSTIN: payee?.gstin || '',
       'What For': p.description,
+      'Their Invoice No.': p.billNo ?? '',
       'For Month': p.forMonth ? monthLabel(p.forMonth, 'short') : '',
       Amount: p.amount,
       GST: p.gst,
@@ -90,7 +91,7 @@ export async function exportPayments(payments: Payment[], payees: Payee[], month
   });
   const sum = (k: 'Amount' | 'GST' | 'TDS' | 'Prof. Tax' | 'Paid Out') => Math.round(rows.reduce((s, r) => s + r[k], 0) * 100) / 100;
   const sheet = XLSX.utils.json_to_sheet([...rows, {}, { 'What For': 'Total', Amount: sum('Amount'), GST: sum('GST'), TDS: sum('TDS'), 'Prof. Tax': sum('Prof. Tax'), 'Paid Out': sum('Paid Out') }]);
-  sheet['!cols'] = [6, 18, 20, 28, 12, 18, 36, 10, 12, 10, 10, 10, 10, 12, 14, 18, 12].map((wch) => ({ wch }));
+  sheet['!cols'] = [6, 18, 20, 28, 12, 18, 36, 18, 10, 12, 10, 10, 10, 10, 12, 14, 18, 12].map((wch) => ({ wch }));
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, `${monthLabel(monthKey, 'short')} Payments`.slice(0, 31));
   const file = `LI_Payments_${monthLabel(monthKey, 'short').replace(' ', '_')}.xlsx`;

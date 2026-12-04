@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Field } from './ui';
-import { CATEGORIES, KINDS, MODES, PRIVATE_CATEGORIES, deductionsFor, netPaid } from '../lib/payments';
+import { CATEGORIES, KINDS, MODES, NO_INVOICE_CATEGORIES, PRIVATE_CATEGORIES, deductionsFor, needsInvoice, netPaid } from '../lib/payments';
 import { inr, todayIso, uid } from '../lib/format';
 import type { Payee, Payment, PaymentCategory } from '../lib/types';
 
@@ -34,6 +34,8 @@ export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props)
   const [p, setP] = useState<Payment>(initial ?? blank(categories.find((c) => c.key === 'service')?.key ?? categories[0].key));
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<Payment>) => setP((x) => ({ ...x, ...patch }));
+  // Opening a saved consultant fee or bill with no invoice number goes straight to that field.
+  const [askInvoice] = useState(!!initial && needsInvoice(initial));
 
   // Payees that fit the chosen category come first.
   const fitting = payees.filter((x) => x.active && KINDS.find((k) => k.key === x.kind)?.category === p.category);
@@ -60,12 +62,12 @@ export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props)
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        if (valid) onSave({ ...p, payeeName: p.payeeId ? (payees.find((x) => x.id === p.payeeId)?.name ?? p.payeeName) : p.payeeName.trim() });
+        if (valid) onSave({ ...p, billNo: NO_INVOICE_CATEGORIES.includes(p.category) ? undefined : p.billNo?.trim() || undefined, payeeName: p.payeeId ? (payees.find((x) => x.id === p.payeeId)?.name ?? p.payeeName) : p.payeeName.trim() });
       }}
     >
       <div className="grid-2">
         <Field label="Category">
-          <select className="input" value={p.category} onChange={(e) => set({ category: e.target.value as PaymentCategory })} autoFocus>
+          <select className="input" value={p.category} onChange={(e) => set({ category: e.target.value as PaymentCategory })} autoFocus={!askInvoice}>
             {categories.map((c) => (
               <option key={c.key} value={c.key}>
                 {c.label}
@@ -100,6 +102,11 @@ export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props)
         {!p.payeeId && (
           <Field label="Payee name" hint="For one-off payments, e.g. a cab company or a shop" wide>
             <input className={`input${tried && errors.payee ? ' invalid' : ''}`} value={p.payeeName} onChange={(e) => set({ payeeName: e.target.value })} />
+          </Field>
+        )}
+        {!NO_INVOICE_CATEGORIES.includes(p.category) && (
+          <Field label="Their invoice number" hint="The number on the consultant's or supplier's invoice" wide>
+            <input className="input mono" value={p.billNo ?? ''} placeholder="e.g. INV-2026-014" autoFocus={askInvoice} onChange={(e) => set({ billNo: e.target.value })} />
           </Field>
         )}
         <Field label="What for" wide>

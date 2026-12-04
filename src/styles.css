@@ -4378,24 +4378,35 @@ textarea.input {
   .hero-margin {
     padding-left: 12px;
   }
+  /* Hidden cells don't hold a column, so their <col>s must go too or the widths shift. */
   .pay-table col.pc-date,
   .pay-table col.pc-tax,
-  .pay-table col.pc-cat {
-    width: 0;
+  .pay-table col.pc-cat,
+  .pay-table col.pc-st {
+    display: none;
   }
   .pay-table th:nth-child(1),
   .pay-table td:nth-child(1),
   .pay-table th:nth-child(3),
   .pay-table td:nth-child(3),
   .pay-table th:nth-child(5),
-  .pay-table td:nth-child(5) {
+  .pay-table td:nth-child(5),
+  .pay-table th:nth-child(6),
+  .pay-table td:nth-child(6) {
     display: none;
   }
   .pay-table col.pc-amt {
-    width: 112px;
+    width: 124px;
   }
-  .pay-table col.pc-st {
-    width: 70px;
+  .pay-table .st-inline {
+    display: inline-block;
+    margin-top: 4px;
+  }
+  .pay-table .po-long {
+    display: none;
+  }
+  .pay-table .po-short {
+    display: inline;
   }
 }
 .demo-ribbon {
@@ -5166,4 +5177,24 @@ textarea.input {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* Payments: the payee's invoice number, or a nudge to add it */
+.pay-table .bill-no {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.st-inline,
+.po-short {
+  display: none;
+}
+.bill-missing {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px solid var(--warn-line);
 }

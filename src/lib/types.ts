@@ -167,6 +167,8 @@ export interface Payment {
   mode: PaymentMode;
   /** UTR, cheque number or note. */
   reference: string;
+  /** The payee's own invoice or bill number (consultants and bills; not salaries). */
+  billNo?: string;
   status: 'paid' | 'due';
   /** The month the payment is for, yyyy-mm (salary for October paid in November). */
   forMonth: string;

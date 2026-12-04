@@ -33,6 +33,12 @@ export const MODES: { key: PaymentMode; label: string }[] = [
   { key: 'cheque', label: 'Cheque' },
 ];
 
+/** Payments that should come with the payee's invoice. Salaries never do; claims and petty cash may not. */
+export const INVOICE_CATEGORIES: PaymentCategory[] = ['consultant', 'product', 'service', 'rent'];
+/** Payments with no invoice field at all. */
+export const NO_INVOICE_CATEGORIES: PaymentCategory[] = ['salary'];
+export const needsInvoice = (p: Pick<Payment, 'category' | 'billNo'>) => INVOICE_CATEGORIES.includes(p.category) && !p.billNo?.trim();
+
 /** Professional tax kept back from each month's salary, in ₹. */
 export const DEFAULT_PROF_TAX = 200;
 
