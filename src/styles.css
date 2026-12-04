@@ -4980,3 +4980,134 @@ textarea.input {
     transition: none;
   }
 }
+
+/* Team: upload the joining sheet, then set employee/consultant and the monthly amount */
+.setup-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+}
+.setup-nudge > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.setup-nudge b {
+  font-weight: 600;
+  color: var(--warn-ink);
+}
+.setup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.setup-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.setup-list li:first-child {
+  padding-top: 0;
+}
+.setup-list li.off .setup-who span,
+.setup-list li.off .setup-controls {
+  opacity: 0.45;
+}
+.setup-who {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+.setup-who input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--deep);
+}
+.setup-who span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.setup-who b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.setup-who small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.setup-who small.warn {
+  color: var(--warn-ink);
+}
+.setup-controls {
+  display: grid;
+  grid-template-columns: auto 130px;
+  align-items: end;
+  gap: 4px 10px;
+  flex: none;
+}
+.setup-amount {
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.setup-amount .input {
+  color: var(--ink);
+  font-size: 14px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.setup-net {
+  grid-column: 1 / -1;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.form-more {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.form-more summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.form-more .field-hint a,
+.form-more a {
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .setup-nudge {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .setup-list li {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .setup-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+  .setup-controls .seg {
+    display: flex;
+  }
+  .setup-controls .seg button {
+    flex: 1;
+  }
+}

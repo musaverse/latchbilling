@@ -14,6 +14,7 @@ export interface MonthFlow {
   outDue: number;
   gstIn: number;
   tdsDeducted: number;
+  ptDeducted: number;
   byCategory: Record<string, number>;
 }
 
@@ -33,7 +34,7 @@ export function monthFlows(
   clientById: (id: string) => Client | undefined,
 ): Map<string, MonthFlow> {
   const map = new Map<string, MonthFlow>(
-    months.map((k) => [k, { key: k, in: 0, inTaxable: 0, gstOut: 0, tdsByClients: 0, out: 0, outPaid: 0, outDue: 0, gstIn: 0, tdsDeducted: 0, byCategory: {} }]),
+    months.map((k) => [k, { key: k, in: 0, inTaxable: 0, gstOut: 0, tdsByClients: 0, out: 0, outPaid: 0, outDue: 0, gstIn: 0, tdsDeducted: 0, ptDeducted: 0, byCategory: {} }]),
   );
   for (const inv of invoices) {
     const f = map.get(monthKey(inv.date));
@@ -52,6 +53,7 @@ export function monthFlows(
     else f.outDue += p.amount;
     f.gstIn += p.gst;
     f.tdsDeducted += p.tds;
+    f.ptDeducted += p.pt ?? 0;
     f.byCategory[p.category] = (f.byCategory[p.category] ?? 0) + p.amount;
   }
   return map;

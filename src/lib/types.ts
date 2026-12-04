@@ -116,6 +116,31 @@ export interface Payee {
   /** Joined / started on, yyyy-mm-dd. */
   since: string;
   active: boolean;
+  /** Professional tax kept back from each month's salary (₹200 in Karnataka). Employees only. */
+  profTax?: number;
+  /** Personal details from the team joining form (the team Excel sheet). */
+  profile?: PayeeProfile;
+}
+
+/** What the team joining form collects. All optional; links point to the uploaded files. */
+export interface PayeeProfile {
+  dob?: string;
+  gender?: string;
+  bloodGroup?: string;
+  photoUrl?: string;
+  permanentAddress?: string;
+  currentAddress?: string;
+  emergencyName?: string;
+  emergencyPhone?: string;
+  aadhaar?: string;
+  aadhaarUrl?: string;
+  panUrl?: string;
+  passport?: string;
+  passportUrl?: string;
+  qualification?: string;
+  linkedin?: string;
+  /** When the form was filled in, as the sheet shows it. */
+  submittedAt?: string;
 }
 
 export type PaymentCategory = 'salary' | 'consultant' | 'product' | 'service' | 'rent' | 'welfare' | 'travel' | 'misc';
@@ -137,6 +162,8 @@ export interface Payment {
   gst: number;
   /** TDS deducted and kept back for the government. */
   tds: number;
+  /** Professional tax kept back from a salary (paid to the state). */
+  pt?: number;
   mode: PaymentMode;
   /** UTR, cheque number or note. */
   reference: string;

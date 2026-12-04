@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Field } from './ui';
-import { CATEGORIES, KINDS, MODES, PRIVATE_CATEGORIES, netPaid } from '../lib/payments';
+import { CATEGORIES, KINDS, MODES, PRIVATE_CATEGORIES, deductionsFor, netPaid } from '../lib/payments';
 import { inr, todayIso, uid } from '../lib/format';
 import type { Payee, Payment, PaymentCategory } from '../lib/types';
 
@@ -43,10 +43,10 @@ export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props)
     const payee = payees.find((x) => x.id === id);
     if (!payee) return set({ payeeId: '', payeeName: '' });
     const amount = p.amount || payee.monthlyAmount || 0;
-    set({ payeeId: id, payeeName: payee.name, amount, tds: Math.round((amount * payee.tdsRate) / 100) });
+    set({ payeeId: id, payeeName: payee.name, amount, ...deductionsFor(payee, amount) });
   };
 
-  const errors = { payee: !p.payeeId && !p.payeeName.trim(), amount: !(p.amount > 0), date: !p.date, gst: p.gst < 0 || p.gst > p.amount, tds: p.tds < 0 || p.tds > p.amount };
+  const errors = { payee: !p.payeeId && !p.payeeName.trim(), amount: !(p.amount > 0), date: !p.date, gst: p.gst < 0 || p.gst > p.amount, tds: p.tds < 0 || p.tds + (p.pt ?? 0) > p.amount };
   const valid = !Object.values(errors).some(Boolean);
   const num = (v: string) => Math.max(0, Number(v) || 0);
   const tdsFor = (amount: number) => {
@@ -124,7 +124,12 @@ export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props)
         <Field label="TDS deducted (₹)" hint="Kept back and paid to the government by the 7th of next month">
           <input className={`input num${tried && errors.tds ? ' invalid' : ''}`} type="number" min={0} step="0.01" value={p.tds || ''} onChange={(e) => set({ tds: num(e.target.value) })} />
         </Field>
-        <Field label="Leaves the bank" hint="Amount − TDS">
+        {(p.category === 'salary' || (p.pt ?? 0) > 0) && (
+          <Field label="Professional tax (₹)" hint="₹200 a month from each salary, paid to the state by the 20th">
+            <input className={`input num${tried && errors.tds ? ' invalid' : ''}`} type="number" min={0} step="1" value={p.pt || ''} onChange={(e) => set({ pt: num(e.target.value) })} />
+          </Field>
+        )}
+        <Field label="Leaves the bank" hint={(p.pt ?? 0) > 0 ? 'Amount − TDS − professional tax' : 'Amount − TDS'}>
           <div className="input input-readonly">{inr(netPaid(p))}</div>
         </Field>
         <Field label="Status">

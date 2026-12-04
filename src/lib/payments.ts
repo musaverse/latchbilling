@@ -33,8 +33,33 @@ export const MODES: { key: PaymentMode; label: string }[] = [
   { key: 'cheque', label: 'Cheque' },
 ];
 
-/** What actually leaves the bank: amount − TDS. */
-export const netPaid = (p: Pick<Payment, 'amount' | 'tds'>) => Math.round((p.amount - p.tds) * 100) / 100;
+/** Professional tax kept back from each month's salary, in ₹. */
+export const DEFAULT_PROF_TAX = 200;
+
+/** What actually leaves the bank: amount − TDS − professional tax. */
+export const netPaid = (p: Pick<Payment, 'amount' | 'tds' | 'pt'>) => Math.round((p.amount - p.tds - (p.pt ?? 0)) * 100) / 100;
+
+/**
+ * What is kept back from one month's pay. Employees: professional tax (₹200), no TDS
+ * unless one is set. Consultants: TDS at their rate (10% under 194J).
+ */
+export function deductionsFor(payee: Payee, amount: number): { tds: number; pt: number } {
+  const tds = Math.round((amount * (payee.tdsRate || 0)) / 100);
+  const pt = payee.kind === 'employee' ? Math.min(amount, payee.profTax ?? DEFAULT_PROF_TAX) : 0;
+  return { tds, pt };
+}
+
+/** The monthly amount that reaches the person's account. */
+export const takeHome = (payee: Payee) => {
+  const d = deductionsFor(payee, payee.monthlyAmount);
+  return payee.monthlyAmount - d.tds - d.pt;
+};
+
+/** Professional tax for a month is due to the state by the 20th of the next month. */
+export function ptDueDate(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m, 20).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
 
 export const payeeName = (p: Payment, payees: Payee[]) => payees.find((x) => x.id === p.payeeId)?.name ?? p.payeeName ?? '—';
 

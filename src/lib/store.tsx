@@ -3,7 +3,7 @@ import { api, ApiError } from './api';
 import { DEFAULT_COMPANY, DEMO_BANK_NAME, DEMO_CLIENT_IDS, DEMO_INVOICE_IDS } from './seed';
 import type { AppData, Client, Company, Invoice, Payee, Payment } from './types';
 import { demoData } from './demo';
-import { CATEGORIES, KINDS } from './payments';
+import { CATEGORIES, KINDS, deductionsFor } from './payments';
 import { uid } from './format';
 
 /** Built with VITE_DEMO=1: sample data, no server, nothing saved. */
@@ -190,7 +190,7 @@ export function StoreProvider({ me, children }: { me: Me; children: ReactNode })
             description: `${category === 'salary' ? 'Salary' : label} for ${new Date(month + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
             amount: p.monthlyAmount,
             gst: 0,
-            tds: Math.round((p.monthlyAmount * p.tdsRate) / 100),
+            ...deductionsFor(p, p.monthlyAmount),
             mode: 'bank',
             reference: '',
             status: 'due',

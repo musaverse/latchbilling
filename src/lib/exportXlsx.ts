@@ -81,15 +81,16 @@ export async function exportPayments(payments: Payment[], payees: Payee[], month
       GST: p.gst,
       TDS: p.tds,
       'TDS Section': payee?.tdsSection ?? '',
+      'Prof. Tax': p.pt ?? 0,
       'Paid Out': netPaid(p),
       Mode: MODES.find((m) => m.key === p.mode)?.label ?? p.mode,
       Reference: p.reference,
       Status: p.status === 'paid' ? 'Paid' : 'Still to pay',
     };
   });
-  const sum = (k: 'Amount' | 'GST' | 'TDS' | 'Paid Out') => Math.round(rows.reduce((s, r) => s + r[k], 0) * 100) / 100;
-  const sheet = XLSX.utils.json_to_sheet([...rows, {}, { 'What For': 'Total', Amount: sum('Amount'), GST: sum('GST'), TDS: sum('TDS'), 'Paid Out': sum('Paid Out') }]);
-  sheet['!cols'] = [6, 18, 20, 28, 12, 18, 36, 10, 12, 10, 10, 10, 12, 14, 18, 12].map((wch) => ({ wch }));
+  const sum = (k: 'Amount' | 'GST' | 'TDS' | 'Prof. Tax' | 'Paid Out') => Math.round(rows.reduce((s, r) => s + r[k], 0) * 100) / 100;
+  const sheet = XLSX.utils.json_to_sheet([...rows, {}, { 'What For': 'Total', Amount: sum('Amount'), GST: sum('GST'), TDS: sum('TDS'), 'Prof. Tax': sum('Prof. Tax'), 'Paid Out': sum('Paid Out') }]);
+  sheet['!cols'] = [6, 18, 20, 28, 12, 18, 36, 10, 12, 10, 10, 10, 10, 12, 14, 18, 12].map((wch) => ({ wch }));
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, `${monthLabel(monthKey, 'short')} Payments`.slice(0, 31));
   const file = `LI_Payments_${monthLabel(monthKey, 'short').replace(' ', '_')}.xlsx`;

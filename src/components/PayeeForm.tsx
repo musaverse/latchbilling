@@ -1,9 +1,29 @@
 import { useState } from 'react';
 import { Field } from './ui';
-import { KINDS, PRIVATE_KINDS } from '../lib/payments';
+import { DEFAULT_PROF_TAX, KINDS, PRIVATE_KINDS } from '../lib/payments';
 import { isValidGstin } from '../lib/gst';
+import { safeUrl } from '../lib/importTeam';
 import { todayIso, uid } from '../lib/format';
-import type { Payee, PayeeKind } from '../lib/types';
+import type { Payee, PayeeKind, PayeeProfile } from '../lib/types';
+
+/** Personal details from the team joining sheet; `link` ones are uploaded files. */
+const PROFILE_FIELDS: { key: keyof PayeeProfile; label: string; type?: 'date' | 'link'; wide?: boolean }[] = [
+  { key: 'dob', label: 'Date of birth', type: 'date' },
+  { key: 'gender', label: 'Gender' },
+  { key: 'bloodGroup', label: 'Blood group' },
+  { key: 'qualification', label: 'Highest qualification' },
+  { key: 'permanentAddress', label: 'Permanent address', wide: true },
+  { key: 'currentAddress', label: 'Current address', wide: true },
+  { key: 'emergencyName', label: 'Emergency contact' },
+  { key: 'emergencyPhone', label: 'Emergency number' },
+  { key: 'aadhaar', label: 'Aadhaar number' },
+  { key: 'passport', label: 'Passport number' },
+  { key: 'photoUrl', label: 'Photo', type: 'link' },
+  { key: 'aadhaarUrl', label: 'Aadhaar file', type: 'link' },
+  { key: 'panUrl', label: 'PAN card file', type: 'link' },
+  { key: 'passportUrl', label: 'Passport file', type: 'link' },
+  { key: 'linkedin', label: 'LinkedIn', type: 'link', wide: true },
+];
 
 interface Props {
   initial?: Payee;
@@ -32,14 +52,18 @@ export function PayeeForm({ initial, owner, onSave, onCancel }: Props) {
       ifsc: '',
       since: todayIso(),
       active: true,
+      ...(kinds[0].key === 'employee' && { profTax: DEFAULT_PROF_TAX }),
     },
   );
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<Payee>) => setP((x) => ({ ...x, ...patch }));
   const setKind = (kind: PayeeKind) => {
     const k = KINDS.find((x) => x.key === kind)!;
-    set({ kind, tdsRate: k.tds[0], tdsSection: k.tds[1] });
+    set({ kind, tdsRate: k.tds[0], tdsSection: k.tds[1], ...(kind === 'employee' && p.profTax == null && { profTax: DEFAULT_PROF_TAX }) });
   };
+  const setProfile = (key: keyof PayeeProfile, value: string) => setP((x) => ({ ...x, profile: { ...x.profile, [key]: value } }));
+  const isTeam = p.kind === 'employee' || p.kind === 'consultant';
+  const hasProfile = Object.values(p.profile ?? {}).some(Boolean);
 
   const panBad = p.pan.trim() !== '' && !/^[A-Z]{5}\d{4}[A-Z]$/.test(p.pan.trim().toUpperCase());
   const gstinBad = p.gstin.trim() !== '' && !isValidGstin(p.gstin);
@@ -74,7 +98,12 @@ export function PayeeForm({ initial, owner, onSave, onCancel }: Props) {
         <Field label={amountLabel} hint="Used to fill in payroll each month; 0 if it varies">
           <input className="input num" type="number" min={0} value={p.monthlyAmount || ''} onChange={(e) => set({ monthlyAmount: Math.max(0, Number(e.target.value) || 0) })} />
         </Field>
-        <Field label="TDS rate (%)" hint={p.kind === 'employee' ? 'Salary TDS depends on their tax slab; ask your CA' : 'Usually 10% for professional fees and rent, 1–2% for contractors'}>
+        {p.kind === 'employee' && (
+          <Field label="Professional tax (₹ / month)" hint="Kept back from each salary and paid to the state">
+            <input className="input num" type="number" min={0} max={2500} value={p.profTax ?? DEFAULT_PROF_TAX} onChange={(e) => set({ profTax: Math.max(0, Number(e.target.value) || 0) })} />
+          </Field>
+        )}
+        <Field label="TDS rate (%)" hint={p.kind === 'employee' ? 'Usually 0: salaries are paid in full less professional tax' : 'Usually 10% for professional fees and rent, 1–2% for contractors'}>
           <input className="input num" type="number" min={0} max={40} step="0.5" value={p.tdsRate} onChange={(e) => set({ tdsRate: Math.max(0, Number(e.target.value) || 0) })} />
         </Field>
         <Field label="TDS section" hint="192 salary · 194J professional · 194C contract · 194-I rent">
@@ -108,6 +137,39 @@ export function PayeeForm({ initial, owner, onSave, onCancel }: Props) {
           <input type="checkbox" checked={p.active} onChange={(e) => set({ active: e.target.checked })} /> Active (include in payroll and suggestions)
         </label>
       </div>
+      {isTeam && (
+        <details className="form-more" open={hasProfile}>
+          <summary>Personal details{p.profile?.submittedAt ? ` · from the team sheet, ${p.profile.submittedAt}` : ''}</summary>
+          <div className="grid-2">
+            {PROFILE_FIELDS.map((f) => {
+              const v = p.profile?.[f.key] ?? '';
+              const link = f.type === 'link' ? safeUrl(v) : '';
+              return (
+                <Field
+                  key={f.key}
+                  label={f.label}
+                  wide={f.wide}
+                  hint={
+                    link ? (
+                      <a href={link} target="_blank" rel="noopener noreferrer">
+                        Open
+                      </a>
+                    ) : undefined
+                  }
+                >
+                  <input
+                    className={`input${f.key === 'aadhaar' || f.key === 'passport' ? ' mono' : ''}`}
+                    type={f.type === 'date' ? 'date' : f.type === 'link' ? 'url' : 'text'}
+                    value={v}
+                    placeholder={f.type === 'link' ? 'https://' : undefined}
+                    onChange={(e) => setProfile(f.key, e.target.value)}
+                  />
+                </Field>
+              );
+            })}
+          </div>
+        </details>
+      )}
       <div className="form-actions">
         <button type="button" className="btn btn-ghost" onClick={onCancel}>
           Cancel

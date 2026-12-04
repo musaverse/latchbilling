@@ -6,7 +6,7 @@ import { Empty, PageHeader } from '../components/ui';
 import { exportPayments } from '../lib/exportXlsx';
 import { monthFlows } from '../lib/flows';
 import { dayMonth, inr, monthKey, monthLabel, shortDate, todayIso } from '../lib/format';
-import { CATEGORIES, CATEGORY_LABEL, MODES, netPaid, payeeName, tdsDueDate } from '../lib/payments';
+import { CATEGORIES, CATEGORY_LABEL, MODES, netPaid, payeeName, ptDueDate, tdsDueDate } from '../lib/payments';
 import { go } from '../lib/router';
 import { useStore } from '../lib/store';
 import type { Payment, PaymentCategory } from '../lib/types';
@@ -155,12 +155,13 @@ export function Payments() {
                     </td>
                     <td className="num">
                       <span className="rg-main">{inr(p.amount)}</span>
-                      {p.tds > 0 && <span className="rg-sub">Paid out {inr(netPaid(p))}</span>}
+                      {(p.tds > 0 || (p.pt ?? 0) > 0) && <span className="rg-sub">Paid out {inr(netPaid(p))}</span>}
                     </td>
                     <td className="num">
                       {p.tds > 0 && <span className="rg-sub">TDS {inr(p.tds)}</span>}
+                      {(p.pt ?? 0) > 0 && <span className="rg-sub">Prof. tax {inr(p.pt ?? 0)}</span>}
                       {p.gst > 0 && <span className="rg-sub">GST {inr(p.gst)}</span>}
-                      {!p.tds && !p.gst && <span className="rg-sub">—</span>}
+                      {!p.tds && !p.gst && !p.pt && <span className="rg-sub">—</span>}
                     </td>
                     <td>
                       <span className={`st st-${p.status}`}>{p.status === 'paid' ? 'Paid' : 'To pay'}</span>
@@ -187,6 +188,12 @@ export function Payments() {
             <dl className="side-kv">
               <dt>TDS you deducted · deposit by {tdsDueDate(month)}</dt>
               <dd>{inr(f.tdsDeducted)}</dd>
+              {f.ptDeducted > 0 && (
+                <>
+                  <dt>Professional tax · pay by {ptDueDate(month)}</dt>
+                  <dd>{inr(f.ptDeducted)}</dd>
+                </>
+              )}
               <dt>GST on your invoices</dt>
               <dd>{inr(f.gstOut)}</dd>
               <dt>GST input credit (bills)</dt>
