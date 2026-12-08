@@ -15,7 +15,7 @@ type Tab = 'all' | PaymentCategory | 'due' | 'noinv';
 
 /** Money out: every payment the company makes, by category. */
 export function Payments() {
-  const { payments, payees, invoices, company, clientById, savePayment, deletePayment, payrollPlan, runPayroll, undoPayroll, me } = useStore();
+  const { payments, payees, invoices, company, clientById, savePayment, savePayee, deletePayment, payrollPlan, runPayroll, undoPayroll, me } = useStore();
   const owner = me.role === 'owner';
   const months = useMemo(() => {
     const set = new Set([...payments.map((p) => monthKey(p.date)), ...invoices.map((i) => monthKey(i.date)), monthKey(todayIso())]);
@@ -283,6 +283,9 @@ export function Payments() {
             initial={editing === 'new' ? undefined : editing}
             payees={payees}
             owner={owner}
+            company={company}
+            payments={payments}
+            onSavePayee={savePayee}
             onCancel={() => setEditing(null)}
             onSave={(p) => {
               savePayment(p);
