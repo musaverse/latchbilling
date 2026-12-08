@@ -137,6 +137,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (path === '/api/import' && method === 'POST') return importData(req, env, me.email);
   if (path === '/api/extract' && method === 'POST') return extractInvoice(req, env, me.email);
+  if (path === '/api/extract-bill' && method === 'POST') return extractBill(req, env, me.email);
 
   throw new HttpError(404, 'Not found.');
 }
@@ -518,6 +519,153 @@ async function extractInvoice(req: Request, env: Env, by: string): Promise<Respo
 }
 
 // ---------------------------------------------------------------------------
+// Reading a bill Latch received (supplier invoice, rent bill, card receipt), to fill
+// in a payment. Scanned PDFs have no text, so the browser also sends a picture of the
+// first page and a vision model reads the text and the picture together. Nothing is
+// stored; the browser shows the result in the payment form for review.
+
+const BILL_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+const MAX_PAGE_IMAGE = 4 * 1024 * 1024;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const nullable = (type: string, description?: string) => ({ type: [type, 'null'], ...(description ? { description } : {}) });
+
+const BILL_SCHEMA = {
+  type: 'object',
+  properties: {
+    documentType: nullable('string', 'tax invoice, receipt, bill, proforma or other'),
+    vendor: {
+      type: 'object',
+      properties: {
+        name: nullable('string', 'Legal name of the seller who issued the bill'),
+        gstin: nullable('string'),
+        pan: nullable('string'),
+        country: nullable('string'),
+        email: nullable('string'),
+        phone: nullable('string'),
+        bankName: nullable('string'),
+        accountNumber: nullable('string'),
+        ifsc: nullable('string'),
+      },
+      required: ['name', 'gstin', 'pan', 'country', 'email', 'phone', 'bankName', 'accountNumber', 'ifsc'],
+    },
+    buyer: {
+      type: 'object',
+      properties: { name: nullable('string'), gstin: nullable('string') },
+      required: ['name', 'gstin'],
+    },
+    billNumber: nullable('string', "The seller's invoice number"),
+    billDate: nullable('string', 'YYYY-MM-DD'),
+    dueDate: nullable('string', 'YYYY-MM-DD'),
+    periodFrom: nullable('string', 'YYYY-MM-DD, start of the period billed for'),
+    periodTo: nullable('string', 'YYYY-MM-DD'),
+    currency: nullable('string', 'INR, USD, EUR, ...'),
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { description: { type: 'string' }, hsn: nullable('string'), amount: nullable('number') },
+        required: ['description', 'hsn', 'amount'],
+      },
+    },
+    taxableValue: nullable('number'),
+    cgst: nullable('number'),
+    sgst: nullable('number'),
+    igst: nullable('number'),
+    taxRate: nullable('number', 'GST rate in percent, e.g. 18'),
+    reverseCharge: nullable('boolean'),
+    total: nullable('number'),
+    paid: nullable('boolean'),
+    paidDate: nullable('string', 'YYYY-MM-DD'),
+    paymentMethod: nullable('string', 'e.g. Visa card, UPI, bank transfer'),
+    paymentReference: nullable('string', 'Receipt number, UTR or transaction id'),
+    category: { type: 'string', enum: ['product', 'service', 'rent', 'consultant', 'welfare', 'travel', 'misc'] },
+    summary: nullable('string', 'What the bill is for, in under 70 characters'),
+  },
+  required: [
+    'documentType', 'vendor', 'buyer', 'billNumber', 'billDate', 'dueDate', 'periodFrom', 'periodTo', 'currency', 'items', 'taxableValue',
+    'cgst', 'sgst', 'igst', 'taxRate', 'reverseCharge', 'total', 'paid', 'paidDate', 'paymentMethod', 'paymentReference', 'category', 'summary',
+  ],
+};
+
+const BILL_PROMPT = `You read bills, invoices and receipts that Latch Infinity Private Limited (GSTIN 29AAFCL7230F1ZI, Bengaluru) RECEIVED from a supplier, so that the payment can be recorded.
+Return only JSON matching the schema.
+- "vendor" is the seller who issued the bill (its name usually sits at the top or beside "From"). Never Latch Infinity. "buyer" is who it is billed to (Buyer, Bill to).
+- vendor.pan: the PAN if printed ("Company's PAN"); otherwise null. vendor.gstin exactly as printed, even if it is a foreign GST registration.
+- vendor bank details are the seller's account printed for payment (Bank Name, A/c No., IFSC). The IFSC is 11 characters like SBIN0040552; take it out of a "Branch & IFS Code" line.
+- billNumber is the seller's invoice number (Invoice No., Invoice number), not a receipt number. A receipt or transaction number goes in paymentReference.
+- Dates as YYYY-MM-DD. Indian dates are day first: 05/09/2026 is 5 September 2026; "1-Dec-26" is 2026-12-01.
+- periodFrom / periodTo: the service or subscription period if shown (e.g. "Period: 01-12-2026 to 31-12-2026", "Dec 7, 2026-Jan 7, 2027", or "Rent for the Month of Dec 2026").
+- Amounts are plain numbers without currency symbols or commas. cgst, sgst and igst are tax AMOUNTS, not rates. total is the grand total of the bill.
+- reverseCharge is true only if the bill says tax is payable on reverse charge.
+- paid is true only if the document shows the money was already paid (a receipt, "Amount paid", "Paid on"); a plain or draft tax invoice is false.
+- category: rent = office or building rent (often with maintenance, internet or seats from the same landlord, HSN 9972xx); service = software, subscriptions, internet, repairs, agencies and other services from a business;
+  product = goods bought; consultant = professional fees billed by an individual; travel = cabs, flights, hotels, fuel; welfare = food, team events, gifts for staff; misc = anything else.
+- summary: e.g. "Office rent, seats, internet and maintenance for Dec 2026" or "Team plan, 3 seats, 7 Dec 2026 to 7 Jan 2027".
+- Use null for anything not on the bill. Do not guess numbers.`;
+
+async function extractBill(req: Request, env: Env, by: string): Promise<Response> {
+  if (!env.AI) throw new HttpError(503, 'Reading bills is not set up yet.');
+  const len = Number(req.headers.get('Content-Length') ?? 0);
+  if (len > MAX_UPLOAD + MAX_PAGE_IMAGE + 100_000) throw new HttpError(413, 'That file is larger than 8 MB.');
+  const form = await req.formData();
+  const file = form.get('file');
+  if (!file || typeof file === 'string') throw new HttpError(400, 'No file received.');
+  if (file.size > MAX_UPLOAD) throw new HttpError(413, 'That file is larger than 8 MB.');
+  const ext = (file.name.split('.').pop() ?? '').toLowerCase();
+  const mime = UPLOAD_TYPES[ext];
+  if (!mime) throw new HttpError(415, 'Use a PDF, Excel, Word or image file (PNG, JPG, WebP).');
+
+  // A picture of the bill: the file itself when it is a photo, or the first page the browser drew.
+  let image: Blob | null = mime.startsWith('image/') ? file : null;
+  const page = form.get('page');
+  if (!image && page && typeof page !== 'string' && IMAGE_TYPES.includes(page.type) && page.size <= MAX_PAGE_IMAGE) image = page;
+
+  // The text layer, when the file has one (scans have none).
+  let text = '';
+  if (!mime.startsWith('image/')) {
+    try {
+      const converted = await env.AI.toMarkdown({ name: file.name, blob: new Blob([await file.arrayBuffer()], { type: mime }) });
+      if (converted.format !== 'error') text = converted.data.trim().slice(0, 15_000);
+    } catch {
+      text = '';
+    }
+  }
+  if (text.replace(/[^A-Za-z0-9]/g, '').length < 40) text = '';
+  if (!text && !image) throw new HttpError(422, 'Could not read any text in this file. If it is a scan, try a clear photo of it instead.');
+
+  const parts: unknown[] = [{ type: 'text', text: `File name: ${file.name}\n\n${text ? `Text found in the file:\n${text}` : 'The file has no text layer; read the picture.'}` }];
+  if (image) {
+    const bytes = new Uint8Array(await image.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    parts.push({ type: 'image_url', image_url: { url: `data:${image.type || 'image/png'};base64,${btoa(bin)}` } });
+  }
+
+  const out = (await env.AI.run(BILL_MODEL, {
+    messages: [
+      { role: 'system', content: BILL_PROMPT },
+      { role: 'user', content: parts },
+    ],
+    response_format: { type: 'json_schema', json_schema: BILL_SCHEMA },
+    max_tokens: 2000,
+    temperature: 0,
+  } as never)) as { response?: unknown };
+
+  let data: unknown = out?.response;
+  if (typeof data === 'string') {
+    const m = data.match(/\{[\s\S]*\}/);
+    try {
+      data = m ? JSON.parse(m[0]) : null;
+    } catch {
+      data = null;
+    }
+  }
+  if (!isObject(data)) throw new HttpError(422, 'Could not find bill details in this file.');
+  await audit(env, by, 'extract', 'bill', file.name.slice(0, 120)).run();
+  return json({ file: file.name, data });
+}
+
+// ---------------------------------------------------------------------------
 // Payments out and payees. Salaries and consultant fees are owner-only.
 
 const PRIVATE_CATEGORIES = ['salary', 'consultant'];
@@ -636,7 +784,7 @@ function checkSameOrigin(req: Request, url: URL) {
   const origin = req.headers.get('Origin');
   if (!origin || origin !== url.origin) throw new HttpError(403, 'Request blocked.');
   const type = req.headers.get('Content-Type') ?? '';
-  const upload = url.pathname === '/api/extract' && type.startsWith('multipart/form-data');
+  const upload = (url.pathname === '/api/extract' || url.pathname === '/api/extract-bill') && type.startsWith('multipart/form-data');
   if (req.method !== 'DELETE' && !upload && !type.startsWith('application/json')) {
     throw new HttpError(415, 'Request blocked.');
   }

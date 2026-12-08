@@ -2741,6 +2741,140 @@ textarea.input {
   margin: 0;
 }
 
+/* ---- Upload a bill in the payment form ------------------------------- */
+.bill-upload {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.bill-zone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.bill-zone:hover,
+.bill-zone:focus-visible {
+  outline: none;
+  border-color: var(--deep);
+  background: var(--mint-soft);
+}
+.bill-zone.busy {
+  cursor: progress;
+  border-style: solid;
+  border-color: var(--deep);
+  background: var(--mint-soft);
+}
+.bill-zone svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--deep);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bill-zone.busy svg {
+  animation: bill-lift 1.1s ease-in-out infinite;
+}
+@keyframes bill-lift {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bill-zone.busy svg {
+    animation: none;
+  }
+}
+.bill-zone-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.bill-zone-text strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.bill-zone-text span {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.bill-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #fbe9e7;
+  color: var(--danger);
+  font-size: 13.5px;
+}
+.bill-read {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+.bill-headline {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.bill-headline span {
+  color: var(--ink-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.bill-headline strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.bill-headline em {
+  font-style: normal;
+  color: var(--ink-2);
+}
+.bill-notes {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bill-notes li {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  line-height: 1.4;
+}
+.bill-notes li.ok {
+  background: var(--mint-soft);
+  color: var(--deep);
+}
+.bill-notes li.warn {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  color: var(--warn-ink);
+}
+.bill-add-payee {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.bill-add-payee input {
+  margin-top: 3px;
+  accent-color: var(--deep);
+}
+.bill-add-payee strong {
+  font-weight: 500;
+}
+
 /* ---- Import past invoices -------------------------------------------- */
 .import-zone {
   display: grid;

@@ -1,13 +1,19 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Field } from './ui';
 import { CATEGORIES, KINDS, MODES, NO_INVOICE_CATEGORIES, PRIVATE_CATEGORIES, deductionsFor, needsInvoice, netPaid } from '../lib/payments';
 import { inr, todayIso, uid } from '../lib/format';
-import type { Payee, Payment, PaymentCategory } from '../lib/types';
+import { BILL_ACCEPT, draftFromBill, readBill, type BillDraft } from '../lib/readBill';
+import type { Company, Payee, Payment, PaymentCategory } from '../lib/types';
 
 interface Props {
   initial?: Payment;
   payees: Payee[];
   owner: boolean;
+  /** For reading uploaded bills: duplicate checks and the GSTIN the bill should be addressed to. */
+  company: Company;
+  payments: Payment[];
+  /** Saves a payee made from an uploaded bill. */
+  onSavePayee: (p: Payee) => void;
   onSave: (p: Payment) => void;
   onCancel: () => void;
 }
@@ -29,13 +35,34 @@ const blank = (category: PaymentCategory): Payment => ({
   createdAt: new Date().toISOString(),
 });
 
-export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props) {
+export function PaymentForm({ initial, payees, owner, company, payments, onSavePayee, onSave, onCancel }: Props) {
   const categories = CATEGORIES.filter((c) => owner || !PRIVATE_CATEGORIES.includes(c.key));
   const [p, setP] = useState<Payment>(initial ?? blank(categories.find((c) => c.key === 'service')?.key ?? categories[0].key));
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<Payment>) => setP((x) => ({ ...x, ...patch }));
   // Opening a saved consultant fee or bill with no invoice number goes straight to that field.
   const [askInvoice] = useState(!!initial && needsInvoice(initial));
+
+  // Upload a bill and let the server read it; the fields it finds are filled in for review.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [bill, setBill] = useState<{ file: string; busy: boolean; error?: string; draft?: BillDraft }>();
+  const [addPayee, setAddPayee] = useState(true);
+  const pickBill = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) return setBill({ file: file.name, busy: false, error: 'That file is larger than 8 MB.' });
+    setBill({ file: file.name, busy: true });
+    try {
+      const x = await readBill(file);
+      const draft = draftFromBill(x, { payees, payments, company, owner, editingId: initial?.id });
+      setP((cur) => ({ ...cur, ...draft.patch }));
+      setAddPayee(true);
+      setBill({ file: file.name, busy: false, draft });
+    } catch (e) {
+      setBill({ file: file.name, busy: false, error: e instanceof Error ? e.message : 'Could not read this bill.' });
+    }
+  };
+  const newPayee = bill?.draft?.newPayee && !p.payeeId && p.payeeName.trim() ? bill.draft.newPayee : undefined;
 
   // Payees that fit the chosen category come first.
   const fitting = payees.filter((x) => x.active && KINDS.find((k) => k.key === x.kind)?.category === p.category);
@@ -62,9 +89,73 @@ export function PaymentForm({ initial, payees, owner, onSave, onCancel }: Props)
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        if (valid) onSave({ ...p, billNo: NO_INVOICE_CATEGORIES.includes(p.category) ? undefined : p.billNo?.trim() || undefined, payeeName: p.payeeId ? (payees.find((x) => x.id === p.payeeId)?.name ?? p.payeeName) : p.payeeName.trim() });
+        if (!valid) return;
+        let saved = p;
+        if (newPayee && addPayee) {
+          const payee = { ...newPayee, name: p.payeeName.trim() };
+          onSavePayee(payee);
+          saved = { ...p, payeeId: payee.id };
+        }
+        onSave({ ...saved, billNo: NO_INVOICE_CATEGORIES.includes(p.category) ? undefined : p.billNo?.trim() || undefined, payeeName: p.payeeId ? (payees.find((x) => x.id === p.payeeId)?.name ?? p.payeeName) : p.payeeName.trim() });
       }}
     >
+      <div className="bill-upload">
+        <input ref={fileInput} type="file" accept={BILL_ACCEPT} hidden onChange={(e) => (void pickBill(e.target.files), (e.target.value = ''))} />
+        <div
+          className={`bill-zone${bill?.busy ? ' busy' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-busy={bill?.busy}
+          onClick={() => !bill?.busy && fileInput.current?.click()}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), !bill?.busy && fileInput.current?.click())}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (!bill?.busy) void pickBill(e.dataTransfer.files);
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+          </svg>
+          <span className="bill-zone-text">
+            <strong>{bill?.busy ? `Reading ${bill.file}…` : bill?.draft ? 'Upload another bill' : 'Upload their bill'}</strong>
+            <span>{bill?.busy ? 'This takes a few seconds.' : 'PDF or photo of the invoice or receipt. The form fills itself in for you to check.'}</span>
+          </span>
+        </div>
+        {bill?.error && (
+          <p className="bill-error" role="alert">
+            {bill.error}
+          </p>
+        )}
+        {bill?.draft && !bill.busy && (
+          <div className="bill-read" role="status">
+            <p className="bill-headline">
+              <span>Read from {bill.file}</span>
+              <strong>{bill.draft.headline}</strong>
+              {bill.draft.payee && <em>Matched to {bill.draft.payee.name} in your payees.</em>}
+            </p>
+            {bill.draft.notes.length > 0 && (
+              <ul className="bill-notes">
+                {bill.draft.notes.map((n, i) => (
+                  <li key={i} className={n.tone}>
+                    {n.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {newPayee && (
+              <label className="bill-add-payee">
+                <input type="checkbox" checked={addPayee} onChange={(e) => setAddPayee(e.target.checked)} />
+                <span>
+                  Add <strong>{p.payeeName.trim()}</strong> to payees as {KINDS.find((k) => k.key === newPayee.kind)?.label.toLowerCase()}
+                  {[newPayee.gstin && 'GSTIN', newPayee.pan && 'PAN', newPayee.accountNumber && 'bank account'].filter(Boolean).length > 0 &&
+                    ` with their ${[newPayee.gstin && 'GSTIN', newPayee.pan && 'PAN', newPayee.accountNumber && 'bank account'].filter(Boolean).join(', ')}`}
+                </span>
+              </label>
+            )}
+          </div>
+        )}
+      </div>
       <div className="grid-2">
         <Field label="Category">
           <select className="input" value={p.category} onChange={(e) => set({ category: e.target.value as PaymentCategory })} autoFocus={!askInvoice}>
