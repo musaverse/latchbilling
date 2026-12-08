@@ -22,7 +22,7 @@ GST invoicing web app for Latch Infinity Private Limited (Bengaluru, GSTIN 29AAF
 - **Preview builds share the production D1 database.** Pushing a non-main branch makes Workers Builds upload a preview version bound to the live data, so push branches only when that is acceptable; apply new migrations to the live database before the code that needs them reaches `main`.
 - Browsers that still hold the old localStorage data (`latchbilling.v1`) are offered a one-time move into D1.
 - **Live app:** https://latch-billing.data-3c4.workers.dev
-  - Cloudflare Workers Builds (Worker `latch-billing`) redeploys on every push to `main`. Build command `npm run build`; deploy command `npx wrangler deploy --name latch-billing --assets ./dist --compatibility-date 2026-11-20`; build variable `NODE_VERSION=22`.
+  - Cloudflare Workers Builds (Worker `latch-billing`) redeploys on every push to `main`. Build command `npm run build`; deploy command `npx wrangler deploy --name latch-billing --assets ./dist --compatibility-date 2026-11-20`; build variable `NODE_VERSION=22` (also pinned in `.node-version`). If a build log says "Installing nodejs 2", that variable has a wrong value: the build variable wins over the file.
   - `wrangler.jsonc` configures the Worker, its assets (`dist`) and D1. Static security headers are in `public/_headers`.
   - The repo is not the place for business data: never commit the real SBI account or real client data. Bank details are entered in Settings.
   - The old GitHub Pages demo workflow was removed.
