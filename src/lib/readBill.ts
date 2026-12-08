@@ -62,7 +62,10 @@ export const BILL_ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv,.docx';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (v: unknown) => (typeof v === 'number' ? v : parseAmount((v as string | null) ?? null)) ?? 0;
-const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+/** Models sometimes answer "true" / "yes" as text. */
+const yes = (v: unknown) => v === true || (typeof v === 'string' && /^(true|yes|paid)$/i.test(v.trim()));
+const BILL_CATEGORIES: PaymentCategory[] = ['product', 'service', 'rent', 'consultant', 'welfare', 'travel', 'misc'];
 /** Company names without the legal suffix, so "SFJ Business Solutions Pvt. Ltd." finds "SFJ Business Solutions". */
 const normName = (s: string) =>
   s
@@ -140,13 +143,15 @@ export function draftFromBill(
   x: ExtractedBill,
   ctx: { payees: Payee[]; payments: Payment[]; company: Company; owner: boolean; editingId?: string },
 ): BillDraft {
+  const items = Array.isArray(x.items) ? x.items.filter((it) => it && typeof it === 'object') : [];
   const notes: BillNote[] = [];
   const warn = (text: string) => notes.push({ tone: 'warn', text });
   const ok = (text: string) => notes.push({ tone: 'ok', text });
 
   // Who sent it
   const vendorName = str(x.vendor?.name).replace(/\s+FY\s*\d{2}-\d{2}$/i, '');
-  const gstinRaw = str(x.vendor?.gstin).toUpperCase().replace(/\s/g, '');
+  const gstinText = str(x.vendor?.gstin).toUpperCase().replace(/\s/g, '');
+  const gstinRaw = gstinText.match(/\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]/)?.[0] ?? gstinText;
   const gstin = isValidGstin(gstinRaw) ? gstinRaw : '';
   const panRaw = str(x.vendor?.pan).toUpperCase().replace(/\s/g, '');
   const pan = /^[A-Z]{5}\d{4}[A-Z]$/.test(panRaw) ? panRaw : gstin ? gstin.slice(2, 12) : '';
@@ -161,7 +166,8 @@ export function draftFromBill(
     undefined;
 
   // What for
-  let category: PaymentCategory = x.category && x.category !== 'salary' ? x.category : 'service';
+  const cat = str(x.category).toLowerCase() as PaymentCategory;
+  let category: PaymentCategory = BILL_CATEGORIES.includes(cat) ? cat : 'service';
   // A saved landlord's bills are rent and a consultant's are fees, whatever the bill looks like.
   if (payee?.kind === 'landlord') category = 'rent';
   if (payee?.kind === 'consultant') category = 'consultant';
@@ -172,9 +178,9 @@ export function draftFromBill(
   const cg = num(x.cgst);
   const sg = num(x.sgst);
   const ig = num(x.igst);
-  const reverse = !!x.reverseCharge;
+  const reverse = yes(x.reverseCharge);
   const gst = reverse ? 0 : round2(cg + sg + ig);
-  const taxable = num(x.taxableValue) || round2((x.items ?? []).reduce((s, it) => s + num(it.amount), 0));
+  const taxable = num(x.taxableValue) || round2(items.reduce((s, it) => s + num(it.amount), 0));
   let total = num(x.total);
   if (!total && taxable) total = round2(taxable + gst);
   if (taxable && total && Math.abs(taxable + gst - total) > 1 && !reverse) {
@@ -195,7 +201,7 @@ export function draftFromBill(
   // Dates and status
   const billDate = parseDate(str(x.billDate));
   const paidDate = parseDate(str(x.paidDate));
-  const paid = !!x.paid || !!paidDate;
+  const paid = yes(x.paid) || !!paidDate;
   const date = (paid ? paidDate || billDate : parseDate(str(x.dueDate)) || billDate) || '';
   const forMonth = (parseDate(str(x.periodFrom)) || billDate || date).slice(0, 7);
   if (!date) warn('No date found on the bill. Fill in the date.');
@@ -215,7 +221,9 @@ export function draftFromBill(
   }
 
   // Billed to us? GST input credit needs our GSTIN on the bill.
-  const buyerGstin = str(x.buyer?.gstin).toUpperCase().replace(/\s/g, '');
+  // Receipts may print "IN GST 29AAFCL7230F1ZI": keep just the GSTIN.
+  const buyerRaw = str(x.buyer?.gstin).toUpperCase().replace(/\s/g, '');
+  const buyerGstin = buyerRaw.match(/\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]/)?.[0] ?? buyerRaw;
   const buyerName = str(x.buyer?.name);
   const ours = ctx.company.gstin.toUpperCase();
   if (buyerGstin && buyerGstin !== ours) warn(`The bill shows GSTIN ${buyerGstin} for the buyer, not Latch's ${ours}. GST input credit needs Latch's GSTIN.`);
@@ -257,7 +265,7 @@ export function draftFromBill(
 
   const description =
     str(x.summary) ||
-    (x.items ?? [])
+    items
       .map((it) => str(it.description))
       .filter(Boolean)
       .join(', ')

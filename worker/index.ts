@@ -633,36 +633,66 @@ async function extractBill(req: Request, env: Env, by: string): Promise<Response
   if (text.replace(/[^A-Za-z0-9]/g, '').length < 40) text = '';
   if (!text && !image) throw new HttpError(422, 'Could not read any text in this file. If it is a scan, try a clear photo of it instead.');
 
-  const parts: unknown[] = [{ type: 'text', text: `File name: ${file.name}\n\n${text ? `Text found in the file:\n${text}` : 'The file has no text layer; read the picture.'}` }];
+  const head = `File name: ${file.name}\n\n`;
+  let imagePart: unknown = null;
   if (image) {
     const bytes = new Uint8Array(await image.arrayBuffer());
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    parts.push({ type: 'image_url', image_url: { url: `data:${image.type || 'image/png'};base64,${btoa(bin)}` } });
+    imagePart = { type: 'image_url', image_url: { url: `data:${image.type || 'image/png'};base64,${btoa(bin)}` } };
   }
 
-  const out = (await env.AI.run(BILL_MODEL, {
-    messages: [
-      { role: 'system', content: BILL_PROMPT },
-      { role: 'user', content: parts },
-    ],
-    response_format: { type: 'json_schema', json_schema: BILL_SCHEMA },
-    max_tokens: 2000,
-    temperature: 0,
-  } as never)) as { response?: unknown };
+  // Ways to read the bill, best first. If one fails or finds nothing, the next is tried.
+  const attempts: { label: string; model: string; content: unknown; schema: boolean }[] = [];
+  if (text && imagePart) attempts.push({ label: 'text+picture', model: BILL_MODEL, content: [{ type: 'text', text: `${head}Text found in the file:\n${text}` }, imagePart], schema: true });
+  if (text) attempts.push({ label: 'text', model: EXTRACT_MODEL, content: `${head}Text found in the file:\n${text}`, schema: true });
+  if (imagePart) attempts.push({ label: 'picture', model: BILL_MODEL, content: [{ type: 'text', text: `${head}Read the bill in the picture.` }, imagePart], schema: true });
+  if (imagePart) attempts.push({ label: 'picture, free JSON', model: BILL_MODEL, content: [{ type: 'text', text: `${head}Read the bill in the picture. Reply with one JSON object only, with the keys: ${Object.keys(BILL_SCHEMA.properties).join(', ')}.` }, imagePart], schema: false });
 
-  let data: unknown = out?.response;
-  if (typeof data === 'string') {
-    const m = data.match(/\{[\s\S]*\}/);
+  let data: Record<string, unknown> | null = null;
+  for (const a of attempts) {
     try {
-      data = m ? JSON.parse(m[0]) : null;
-    } catch {
-      data = null;
+      const out = (await env.AI.run(a.model as never, {
+        messages: [
+          { role: 'system', content: BILL_PROMPT },
+          { role: 'user', content: a.content },
+        ],
+        ...(a.schema ? { response_format: { type: 'json_schema', json_schema: BILL_SCHEMA } } : {}),
+        max_tokens: 2000,
+        temperature: 0,
+      } as never)) as { response?: unknown };
+      const found = parseModelJson(out?.response);
+      if (found && billLooksRead(found)) {
+        data = found;
+        break;
+      }
+      console.warn(`extract-bill: ${a.label} found nothing in ${file.name}`);
+    } catch (e) {
+      console.error(`extract-bill: ${a.label} failed for ${file.name}`, e);
     }
   }
-  if (!isObject(data)) throw new HttpError(422, 'Could not find bill details in this file.');
+  if (!data) throw new HttpError(422, 'Could not find bill details in this file. Try a clearer photo or the original PDF.');
   await audit(env, by, 'extract', 'bill', file.name.slice(0, 120)).run();
   return json({ file: file.name, data });
+}
+
+/** The model's reply as an object: it may come parsed, or as text with JSON inside. */
+function parseModelJson(v: unknown): Record<string, unknown> | null {
+  if (isObject(v)) return v;
+  if (typeof v !== 'string') return null;
+  const m = v.match(/\{[\s\S]*\}/);
+  try {
+    const parsed = m ? JSON.parse(m[0]) : null;
+    return isObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A reading counts only if it found who sent the bill or what it adds up to. */
+function billLooksRead(d: Record<string, unknown>): boolean {
+  const vendor = isObject(d.vendor) ? d.vendor : {};
+  return (typeof vendor.name === 'string' && vendor.name.trim() !== '') || (typeof d.total === 'number' && d.total > 0) || (typeof d.total === 'string' && /\d/.test(d.total));
 }
 
 // ---------------------------------------------------------------------------
