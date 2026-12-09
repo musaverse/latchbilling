@@ -138,6 +138,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === '/api/import' && method === 'POST') return importData(req, env, me.email);
   if (path === '/api/extract' && method === 'POST') return extractInvoice(req, env, me.email);
   if (path === '/api/extract-bill' && method === 'POST') return extractBill(req, env, me.email);
+  if (path === '/api/fx' && method === 'GET') return fxRate(url);
 
   throw new HttpError(404, 'Not found.');
 }
@@ -694,6 +695,53 @@ function parseModelJson(v: unknown): Record<string, unknown> | null {
 function billLooksRead(d: Record<string, unknown>): boolean {
   const vendor = isObject(d.vendor) ? d.vendor : {};
   return (typeof vendor.name === 'string' && vendor.name.trim() !== '') || (typeof d.total === 'number' && d.total > 0) || (typeof d.total === 'string' && /\d/.test(d.total));
+}
+
+// ---------------------------------------------------------------------------
+// Market exchange rate to INR for a bill in another currency (European Central Bank
+// reference rates through Frankfurter; a second free source for currencies the ECB
+// does not publish, such as AED). Cached for a day.
+
+const FX_CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SGD'];
+
+async function fxRate(url: URL): Promise<Response> {
+  const from = (url.searchParams.get('from') ?? '').toUpperCase();
+  const asked = url.searchParams.get('date') ?? '';
+  if (!FX_CURRENCIES.includes(from)) throw new HttpError(400, 'Unknown currency.');
+  const today = new Date().toISOString().slice(0, 10);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked < today ? asked : 'latest';
+
+  const cache = caches.default;
+  const key = new Request(`https://fx.latch-billing.internal/${from}/${date}`);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+
+  const rateFrom = (d: unknown): number | null => {
+    const r = isObject(d) && isObject(d.rates) ? d.rates.INR : null;
+    return typeof r === 'number' && r > 0 ? r : null;
+  };
+  const sources = [
+    { url: `https://api.frankfurter.dev/v1/${date}?base=${from}&symbols=INR`, name: 'European Central Bank (Frankfurter)' },
+    { url: `https://api.frankfurter.app/${date}?from=${from}&to=INR`, name: 'European Central Bank (Frankfurter)' },
+    ...(date === 'latest' || from === 'AED' ? [{ url: `https://open.er-api.com/v6/latest/${from}`, name: 'ExchangeRate-API (today)' }] : []),
+  ];
+  for (const s of sources) {
+    try {
+      const res = await fetch(s.url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) continue;
+      const d = (await res.json()) as Record<string, unknown>;
+      const rate = rateFrom(d);
+      if (!rate) continue;
+      const on = typeof d.date === 'string' ? d.date : today;
+      const out = json({ from, to: 'INR', rate: Math.round(rate * 10000) / 10000, date: on, source: s.name });
+      out.headers.set('Cache-Control', 'max-age=86400');
+      await cache.put(key, out.clone());
+      return out;
+    } catch (e) {
+      console.warn('fx: source failed', s.url, e);
+    }
+  }
+  throw new HttpError(502, 'Could not get the market rate right now. Type the rate in.');
 }
 
 // ---------------------------------------------------------------------------

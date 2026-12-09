@@ -2,7 +2,7 @@ import { isValidGstin } from './gst';
 import { parseAmount, parseDate } from './importXlsx';
 import { KINDS, PRIVATE_CATEGORIES } from './payments';
 import { inr, shortDate, uid } from './format';
-import type { Company, Payee, PayeeKind, Payment, PaymentCategory, PaymentMode } from './types';
+import { CURRENCIES, type Company, type Currency, type Payee, type PayeeKind, type Payment, type PaymentCategory, type PaymentMode } from './types';
 
 /** What the Worker's /api/extract-bill returns for one bill. */
 export interface ExtractedBill {
@@ -125,6 +125,26 @@ async function postBill(file: File, page: Blob | null): Promise<{ ok: boolean; s
   return { ok: res.ok && !!body?.data, status: res.status, data: body?.data, error: body?.error };
 }
 
+export interface MarketRate {
+  rate: number;
+  /** The day the rate is from (the last working day on or before the one asked). */
+  date: string;
+  source: string;
+}
+
+/** ₹ per unit of `from` on `date`, from the Worker (European Central Bank reference rates). */
+export async function marketRate(from: Currency, date: string): Promise<MarketRate> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/fx?from=${from}&date=${encodeURIComponent(date)}`, { credentials: 'same-origin' });
+  } catch {
+    throw new Error('Could not reach the server. Type the rate in.');
+  }
+  const body = (await res.json().catch(() => null)) as (MarketRate & { error?: string }) | null;
+  if (!res.ok || !body?.rate) throw new Error(body?.error ?? 'Could not get the market rate. Type the rate in.');
+  return { rate: body.rate, date: body.date, source: body.source };
+}
+
 /** Starts downloading pdf.js early (e.g. when the upload box is clicked), so a scanned bill is drawn sooner. */
 export function preloadPdfReader(): void {
   void import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => undefined);
@@ -203,7 +223,8 @@ export function draftFromBill(
   if (!ctx.owner && PRIVATE_CATEGORIES.includes(category)) category = 'service';
 
   // Money
-  const currency = str(x.currency).toUpperCase().replace('₹', 'INR') || 'INR';
+  const cur = str(x.currency).toUpperCase().replace(/^(₹|RS\.?|INR)$/, 'INR').replace(/^\$$/, 'USD').replace(/^€$/, 'EUR').replace(/^£$/, 'GBP');
+  const currency: Currency = (CURRENCIES as string[]).includes(cur) ? (cur as Currency) : 'INR';
   const cg = num(x.cgst);
   const sg = num(x.sgst);
   const ig = num(x.igst);
@@ -216,7 +237,7 @@ export function draftFromBill(
     warn(`Taxable value ${inr(taxable)} + GST ${inr(gst)} does not add up to the total ${inr(total)}. Check the amounts.`);
   }
   const inINR = currency === 'INR';
-  if (!inINR) warn(`This bill is in ${currency}. Enter the amount in rupees that actually left the bank.`);
+  if (!inINR) ok(`Bill in ${currency} ${total.toFixed(2)}: converted to rupees at the market rate. If your bank or card statement shows a different rupee amount, type that in Amount (₹).`);
 
   // TDS on the value before GST, at the payee's rate (or the usual rate for that kind of payee).
   const kind: PayeeKind = payee?.kind ?? KIND_FOR[category];
@@ -260,10 +281,6 @@ export function draftFromBill(
   else if (!buyerGstin && gst > 0) warn("Latch's GSTIN is not on this bill, so its GST may not count as input credit.");
   else if (buyerGstin === ours && gst > 0) ok(`Billed to Latch's GSTIN: ${inr(gst)} GST can be claimed as input credit.`);
 
-  if (reverse) {
-    const rate = num(x.taxRate) || 18;
-    warn(`Reverse charge: there is no GST on this bill. Latch pays ${rate}% GST (${inr(round2((total * rate) / 100))}) to the government itself and can claim it back.`);
-  }
   if (paid) ok(`Already paid${paidDate ? ` on ${shortDate(paidDate)}` : ''}${x.paymentMethod ? ` by ${str(x.paymentMethod)}` : ''}.`);
   else ok('Not paid yet: saved as "Still to pay".');
 
@@ -309,7 +326,9 @@ export function draftFromBill(
     status: paid ? 'paid' : 'due',
     ...(date ? { date } : {}),
     ...(forMonth ? { forMonth } : {}),
-    ...(inINR ? { amount: total, gst, tds } : {}),
+    ...(inINR
+      ? { amount: total, gst, tds, currency: undefined, foreignAmount: undefined, fxRate: undefined }
+      : { currency, foreignAmount: total, fxRate: undefined, amount: 0, gst: 0, tds: 0 }),
     pt: 0,
     ...(paid ? { mode: modeFrom(str(x.paymentMethod)), reference: str(x.paymentReference) } : {}),
   };

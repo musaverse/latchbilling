@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { Field } from './ui';
 import { CATEGORIES, KINDS, MODES, NO_INVOICE_CATEGORIES, PRIVATE_CATEGORIES, deductionsFor, needsInvoice, netPaid } from '../lib/payments';
-import { inr, todayIso, uid } from '../lib/format';
-import { BILL_ACCEPT, draftFromBill, preloadPdfReader, readBill, type BillDraft } from '../lib/readBill';
-import type { Company, Payee, Payment, PaymentCategory } from '../lib/types';
+import { inr, shortDate, todayIso, uid } from '../lib/format';
+import { BILL_ACCEPT, draftFromBill, marketRate, preloadPdfReader, readBill, type BillDraft } from '../lib/readBill';
+import { CURRENCIES, type Company, type Currency, type Payee, type Payment, type PaymentCategory } from '../lib/types';
 
 interface Props {
   initial?: Payment;
@@ -58,8 +58,25 @@ export function PaymentForm({ initial, payees, owner, company, payments, onSaveP
       setP((cur) => ({ ...cur, ...draft.patch }));
       setAddPayee(true);
       setBill({ file: file.name, busy: false, draft });
+      setFx({ busy: false });
+      const c = draft.patch.currency;
+      if (c && c !== 'INR') void getRate(c, draft.patch.date ?? todayIso(), draft.patch.foreignAmount);
     } catch (e) {
       setBill({ file: file.name, busy: false, error: e instanceof Error ? e.message : 'Could not read this bill.' });
+    }
+  };
+  // Bills in another currency: bill amount × rate = ₹ amount. "Market rate" fills in the rate for the payment date.
+  const [fx, setFx] = useState<{ busy: boolean; text?: string; error?: boolean }>({ busy: false });
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const foreign = !!p.currency && p.currency !== 'INR';
+  const getRate = async (currency: Currency, date: string, foreignAmount?: number) => {
+    setFx({ busy: true });
+    try {
+      const m = await marketRate(currency, date || todayIso());
+      setP((cur) => ({ ...cur, fxRate: m.rate, ...(foreignAmount ?? cur.foreignAmount ? { amount: r2((foreignAmount ?? cur.foreignAmount ?? 0) * m.rate) } : {}) }));
+      setFx({ busy: false, text: `Market rate ₹${m.rate} on ${shortDate(m.date)} (${m.source}).` });
+    } catch (e) {
+      setFx({ busy: false, error: true, text: e instanceof Error ? e.message : 'Could not get the market rate. Type the rate in.' });
     }
   };
   const newPayee = bill?.draft?.newPayee && !p.payeeId && p.payeeName.trim() ? bill.draft.newPayee : undefined;
@@ -204,7 +221,69 @@ export function PaymentForm({ initial, payees, owner, company, payments, onSaveP
         <Field label="What for" wide>
           <input className="input" value={p.description} placeholder="e.g. Salary for Nov 2026, brochure printing" onChange={(e) => set({ description: e.target.value })} />
         </Field>
-        <Field label="Amount (₹)" hint="The bill or salary amount, including any GST, before TDS">
+        <Field label="Currency" hint={foreign ? 'The bill is in another currency' : undefined}>
+          <select
+            className="input"
+            value={p.currency ?? 'INR'}
+            onChange={(e) => {
+              const c = e.target.value as Currency;
+              if (c === 'INR') {
+                setFx({ busy: false });
+                return set({ currency: undefined, foreignAmount: undefined, fxRate: undefined });
+              }
+              set({ currency: c, fxRate: undefined, gst: 0 });
+              void getRate(c, p.date);
+            }}
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c === 'INR' ? 'INR (₹)' : c}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {foreign && (
+          <Field label={`Bill amount (${p.currency})`} hint="As on the bill">
+            <input
+              className="input num"
+              type="number"
+              min={0}
+              step="0.01"
+              value={p.foreignAmount || ''}
+              onChange={(e) => {
+                const foreignAmount = num(e.target.value);
+                set({ foreignAmount, ...(p.fxRate ? { amount: r2(foreignAmount * p.fxRate) } : {}) });
+              }}
+            />
+          </Field>
+        )}
+        {foreign && (
+          <Field
+            label={`Rate (₹ per ${p.currency})`}
+            hint={fx.busy ? 'Getting the market rate…' : fx.text ? <span className={fx.error ? 'fx-error' : undefined}>{fx.text}</span> : 'Market rate for the payment date, or your bank\'s rate'}
+          >
+            <span className="fx-row">
+              <input
+                className="input num"
+                type="number"
+                min={0}
+                step="0.0001"
+                value={p.fxRate || ''}
+                onChange={(e) => {
+                  const fxRate = num(e.target.value);
+                  set({ fxRate, ...(p.foreignAmount ? { amount: r2(p.foreignAmount * fxRate) } : {}) });
+                }}
+              />
+              <button type="button" className="btn btn-ghost fx-btn" disabled={fx.busy} onClick={() => p.currency && void getRate(p.currency, p.date)}>
+                Market rate
+              </button>
+            </span>
+          </Field>
+        )}
+        <Field
+          label="Amount (₹)"
+          hint={foreign ? 'What left your bank in rupees. If your statement differs, type that here; the rate updates.' : 'The bill or salary amount, including any GST, before TDS'}
+        >
           <input
             className={`input num${tried && errors.amount ? ' invalid' : ''}`}
             type="number"
@@ -213,7 +292,7 @@ export function PaymentForm({ initial, payees, owner, company, payments, onSaveP
             value={p.amount || ''}
             onChange={(e) => {
               const amount = num(e.target.value);
-              set({ amount, tds: tdsFor(amount) });
+              set({ amount, tds: tdsFor(amount), ...(foreign && p.foreignAmount ? { fxRate: Math.round((amount / p.foreignAmount) * 10000) / 10000 } : {}) });
             }}
           />
         </Field>

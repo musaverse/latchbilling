@@ -169,6 +169,10 @@ export interface Payment {
   reference: string;
   /** The payee's own invoice or bill number (consultants and bills; not salaries). */
   billNo?: string;
+  /** A bill in another currency: its currency, its amount there, and the ₹ per unit used for `amount`. */
+  currency?: Currency;
+  foreignAmount?: number;
+  fxRate?: number;
   status: 'paid' | 'due';
   /** The month the payment is for, yyyy-mm (salary for October paid in November). */
   forMonth: string;

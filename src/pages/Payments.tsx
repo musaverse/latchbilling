@@ -185,6 +185,7 @@ export function Payments() {
                     </td>
                     <td className="num">
                       <span className="rg-main">{inr(p.amount)}</span>
+                      {p.currency && p.currency !== 'INR' && p.foreignAmount ? <span className="rg-sub">{inr(p.foreignAmount, p.currency)}{p.fxRate ? ` @ ₹${p.fxRate}` : ''}</span> : null}
                       <span className={`st st-${p.status} st-inline`}>{p.status === 'paid' ? 'Paid' : 'To pay'}</span>
                       {(p.tds > 0 || (p.pt ?? 0) > 0) && <span className="rg-sub"><span className="po-long">Paid out</span><span className="po-short">Net</span> {inr(netPaid(p))}</span>}
                     </td>

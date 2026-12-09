@@ -2875,6 +2875,22 @@ textarea.input {
   font-weight: 500;
 }
 
+.fx-row {
+  display: flex;
+  gap: 8px;
+}
+.fx-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.fx-btn {
+  flex: none;
+  white-space: nowrap;
+}
+.fx-error {
+  color: var(--danger);
+}
+
 /* ---- Import past invoices -------------------------------------------- */
 .import-zone {
   display: grid;
