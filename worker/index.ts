@@ -597,6 +597,7 @@ Return only JSON matching the schema.
 - Dates as YYYY-MM-DD. Indian dates are day first: 05/09/2026 is 5 September 2026; "1-Dec-26" is 2026-12-01.
 - periodFrom / periodTo: the service or subscription period if shown (e.g. "Period: 01-12-2026 to 31-12-2026", "Dec 7, 2026-Jan 7, 2027", or "Rent for the Month of Dec 2026").
 - Amounts are plain numbers without currency symbols or commas. cgst, sgst and igst are tax AMOUNTS, not rates. total is the grand total of the bill.
+- currency is the currency the amounts are written in: $ or US$ = USD, € = EUR, £ = GBP, ₹ or Rs = INR, S$ = SGD. Many bills come from foreign companies in USD: never assume INR just because the buyer is in India.
 - reverseCharge is true only if the bill says tax is payable on reverse charge.
 - paid is true only if the document shows the money was already paid (a receipt, "Amount paid", "Paid on"); a plain or draft tax invoice is false.
 - category: rent = office or building rent (often with maintenance, internet or seats from the same landlord, HSN 9972xx); service = software, subscriptions, internet, repairs, agencies and other services from a business;
@@ -674,8 +675,31 @@ async function extractBill(req: Request, env: Env, by: string): Promise<Response
     }
   }
   if (!data) throw new HttpError(422, 'Could not find bill details in this file. Try a clearer photo or the original PDF.');
+
+  // The model sometimes calls a dollar bill INR (the buyer is in India). When the text shows
+  // only one foreign currency and no rupees, that currency wins.
+  const seen = currencyInText(text);
+  const said = typeof data.currency === 'string' ? data.currency.trim().toUpperCase() : '';
+  if (seen && seen !== 'INR' && (!said || said === 'INR' || said === '₹')) data.currency = seen;
+  else if (!said && seen) data.currency = seen;
   await audit(env, by, 'extract', 'bill', file.name.slice(0, 120)).run();
   return json({ file: file.name, data });
+}
+
+/** The one currency a bill's text is written in, or null when it shows none or several. */
+function currencyInText(text: string): string | null {
+  if (!text) return null;
+  const count = (re: RegExp) => (text.match(re) ?? []).length;
+  const found = {
+    INR: count(/₹|\bINR\b|\bRs\.?\s?\d/g),
+    USD: count(/\bUSD\b|US\$|(?<![A-Z])\$\s?\d/g),
+    EUR: count(/€|\bEUR\b/g),
+    GBP: count(/£|\bGBP\b/g),
+    AED: count(/\bAED\b/g),
+    SGD: count(/\bSGD\b|(?<!U)S\$\s?\d/g),
+  };
+  const present = Object.entries(found).filter(([, n]) => n > 0);
+  return present.length === 1 ? present[0][0] : null;
 }
 
 /** The model's reply as an object: it may come parsed, or as text with JSON inside. */
