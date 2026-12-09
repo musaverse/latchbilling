@@ -594,7 +594,7 @@ Return only JSON matching the schema.
 - vendor.pan: the PAN if printed ("Company's PAN"); otherwise null. vendor.gstin exactly as printed, even if it is a foreign GST registration.
 - vendor bank details are the seller's account printed for payment (Bank Name, A/c No., IFSC). The IFSC is 11 characters like SBIN0040552; take it out of a "Branch & IFS Code" line.
 - billNumber is the seller's invoice number (Invoice No., Invoice number), not a receipt number. A receipt or transaction number goes in paymentReference.
-- Dates as YYYY-MM-DD. Indian dates are day first: 05/09/2026 is 5 September 2026; "1-Dec-26" is 2026-12-01.
+- billDate is the invoice date (Invoice date, Date of issue, Dated, Date). Dates as YYYY-MM-DD. Indian dates are day first: 05/09/2026 is 5 September 2026; "1-Dec-26" is 2026-12-01.
 - periodFrom / periodTo: the service or subscription period if shown (e.g. "Period: 01-12-2026 to 31-12-2026", "Dec 7, 2026-Jan 7, 2027", or "Rent for the Month of Dec 2026").
 - Amounts are plain numbers without currency symbols or commas. cgst, sgst and igst are tax AMOUNTS, not rates. total is the grand total of the bill.
 - currency is the currency the amounts are written in: $ or US$ = USD, € = EUR, £ = GBP, ₹ or Rs = INR, S$ = SGD. Many bills come from foreign companies in USD: never assume INR just because the buyer is in India.
@@ -675,6 +675,13 @@ async function extractBill(req: Request, env: Env, by: string): Promise<Response
     }
   }
   if (!data) throw new HttpError(422, 'Could not find bill details in this file. Try a clearer photo or the original PDF.');
+
+  // No invoice date from the model: take the one printed next to a date label in the text.
+  const billDate = typeof data.billDate === 'string' ? data.billDate.trim() : '';
+  if (!billDate && text) {
+    const m = text.match(/(?:invoice\s*date|date\s*of\s*issue|issue\s*date|bill\s*date|dated|date)\s*[:\-]?\s*\**\s*([0-9A-Za-z][0-9A-Za-z ,./\-]{5,24}\d)/i);
+    if (m) data.billDate = m[1].trim();
+  }
 
   // The model sometimes calls a dollar bill INR (the buyer is in India). When the text shows
   // only one foreign currency and no rupees, that currency wins.

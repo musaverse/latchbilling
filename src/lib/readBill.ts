@@ -165,6 +165,28 @@ export async function readBill(file: File): Promise<ExtractedBill> {
   return r.data;
 }
 
+/**
+ * A date from the model's answer, also when it is wrapped in other words:
+ * "December 2, 2026", "Date of issue: 02 Dec 2026", "1-Dec-26", "02/12/2026" (day first).
+ */
+export function findDate(s: string): string {
+  if (!s) return '';
+  const whole = parseDate(s);
+  if (whole) return whole;
+  const patterns = [
+    /\d{4}-\d{1,2}-\d{1,2}/,
+    /\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/,
+    /\d{1,2}(?:st|nd|rd|th)?[\s\-/.,]+[A-Za-z]{3,9}[\s\-/.,]+\d{2,4}/,
+    /[A-Za-z]{3,9}[\s\-/.]+\d{1,2}(?:st|nd|rd|th)?,?[\s\-/.]+\d{2,4}/,
+  ];
+  for (const re of patterns) {
+    const m = s.match(re);
+    const d = m ? parseDate(m[0]) : '';
+    if (d) return d;
+  }
+  return '';
+}
+
 function modeFrom(method: string): PaymentMode {
   if (/visa|master|amex|rupay|card|diners/i.test(method)) return 'card';
   if (/upi|gpay|phonepe|paytm|bhim/i.test(method)) return 'upi';
@@ -249,12 +271,13 @@ export function draftFromBill(
   if (tds) warn(`TDS of ${tdsRate}%${tdsSection ? ` (${tdsSection})` : ''} on ${inr(base)} = ${inr(tds)} is kept back. Change it if this bill is below the TDS limit or your CA says otherwise.`);
 
   // Dates and status
-  const billDate = parseDate(str(x.billDate));
-  const paidDate = parseDate(str(x.paidDate));
+  // The payment is dated with the invoice date; the paid or due date only when there is none.
+  const billDate = findDate(str(x.billDate));
+  const paidDate = findDate(str(x.paidDate));
   const paid = yes(x.paid) || !!paidDate;
-  const date = (paid ? paidDate || billDate : parseDate(str(x.dueDate)) || billDate) || '';
-  const forMonth = (parseDate(str(x.periodFrom)) || billDate || date).slice(0, 7);
-  if (!date) warn('No date found on the bill. Fill in the date.');
+  const date = billDate || paidDate || findDate(str(x.dueDate)) || '';
+  const forMonth = (findDate(str(x.periodFrom)) || billDate || date).slice(0, 7);
+  if (!billDate) warn(date ? `No invoice date found; using ${shortDate(date)} from the bill. Check the date.` : 'No date found on the bill. Fill in the date.');
 
   const billNo = str(x.billNumber);
   if (!billNo) warn('No invoice number found on the bill.');
