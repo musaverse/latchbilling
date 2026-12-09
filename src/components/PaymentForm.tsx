@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Field } from './ui';
 import { CATEGORIES, KINDS, MODES, NO_INVOICE_CATEGORIES, PRIVATE_CATEGORIES, deductionsFor, needsInvoice, netPaid } from '../lib/payments';
 import { inr, todayIso, uid } from '../lib/format';
-import { BILL_ACCEPT, draftFromBill, readBill, type BillDraft } from '../lib/readBill';
+import { BILL_ACCEPT, draftFromBill, preloadPdfReader, readBill, type BillDraft } from '../lib/readBill';
 import type { Company, Payee, Payment, PaymentCategory } from '../lib/types';
 
 interface Props {
@@ -106,6 +106,7 @@ export function PaymentForm({ initial, payees, owner, company, payments, onSaveP
           role="button"
           tabIndex={0}
           aria-busy={bill?.busy}
+          onPointerDown={preloadPdfReader}
           onClick={() => !bill?.busy && fileInput.current?.click()}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), !bill?.busy && fileInput.current?.click())}
           onDragOver={(e) => e.preventDefault()}

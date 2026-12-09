@@ -98,13 +98,23 @@ async function pdfFirstPage(file: File): Promise<Blob | null> {
   }
 }
 
-export async function readBill(file: File): Promise<ExtractedBill> {
+/**
+ * Whether a PDF carries real text (it names fonts). Scans are only pictures, so they have none.
+ * Unsure (fonts hidden in compressed object streams) counts as no text, so the picture is sent.
+ */
+async function pdfHasText(file: File): Promise<boolean> {
+  try {
+    const head = new TextDecoder('latin1').decode(new Uint8Array(await file.arrayBuffer()));
+    return /\/Font\b/.test(head);
+  } catch {
+    return false;
+  }
+}
+
+async function postBill(file: File, page: Blob | null): Promise<{ ok: boolean; status: number; data?: ExtractedBill; error?: string }> {
   const form = new FormData();
   form.append('file', file);
-  if (/\.pdf$/i.test(file.name)) {
-    const page = await pdfFirstPage(file);
-    if (page) form.append('page', page, 'page-1.jpg');
-  }
+  if (page) form.append('page', page, 'page-1.jpg');
   let res: Response;
   try {
     res = await fetch('/api/extract-bill', { method: 'POST', body: form, credentials: 'same-origin' });
@@ -112,8 +122,27 @@ export async function readBill(file: File): Promise<ExtractedBill> {
     throw new Error('Could not reach the server. Check your internet connection.');
   }
   const body = (await res.json().catch(() => null)) as { data?: ExtractedBill; error?: string } | null;
-  if (!res.ok || !body?.data) throw new Error(body?.error ?? 'Could not read this bill.');
-  return body.data;
+  return { ok: res.ok && !!body?.data, status: res.status, data: body?.data, error: body?.error };
+}
+
+/** Starts downloading pdf.js early (e.g. when the upload box is clicked), so a scanned bill is drawn sooner. */
+export function preloadPdfReader(): void {
+  void import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => undefined);
+}
+
+export async function readBill(file: File): Promise<ExtractedBill> {
+  const isPdf = /\.pdf$/i.test(file.name);
+  // A PDF with real text is read from its text alone: much faster than drawing and sending a picture.
+  const withText = isPdf && (await pdfHasText(file));
+  let page = isPdf && !withText ? await pdfFirstPage(file) : null;
+  let r = await postBill(file, page);
+  // If the text was not enough, try once more with a picture of the page.
+  if (!r.ok && withText && r.status === 422) {
+    page = await pdfFirstPage(file);
+    if (page) r = await postBill(file, page);
+  }
+  if (!r.ok || !r.data) throw new Error(r.error ?? 'Could not read this bill.');
+  return r.data;
 }
 
 function modeFrom(method: string): PaymentMode {

@@ -644,8 +644,9 @@ async function extractBill(req: Request, env: Env, by: string): Promise<Response
 
   // Ways to read the bill, best first. If one fails or finds nothing, the next is tried.
   const attempts: { label: string; model: string; content: unknown; schema: boolean }[] = [];
-  if (text && imagePart) attempts.push({ label: 'text+picture', model: BILL_MODEL, content: [{ type: 'text', text: `${head}Text found in the file:\n${text}` }, imagePart], schema: true });
+  // Text first: the text-only model is the fastest, and a PDF with real text needs nothing else.
   if (text) attempts.push({ label: 'text', model: EXTRACT_MODEL, content: `${head}Text found in the file:\n${text}`, schema: true });
+  if (text && imagePart) attempts.push({ label: 'text+picture', model: BILL_MODEL, content: [{ type: 'text', text: `${head}Text found in the file:\n${text}` }, imagePart], schema: true });
   if (imagePart) attempts.push({ label: 'picture', model: BILL_MODEL, content: [{ type: 'text', text: `${head}Read the bill in the picture.` }, imagePart], schema: true });
   if (imagePart) attempts.push({ label: 'picture, free JSON', model: BILL_MODEL, content: [{ type: 'text', text: `${head}Read the bill in the picture. Reply with one JSON object only, with the keys: ${Object.keys(BILL_SCHEMA.properties).join(', ')}.` }, imagePart], schema: false });
 
@@ -658,7 +659,7 @@ async function extractBill(req: Request, env: Env, by: string): Promise<Response
           { role: 'user', content: a.content },
         ],
         ...(a.schema ? { response_format: { type: 'json_schema', json_schema: BILL_SCHEMA } } : {}),
-        max_tokens: 2000,
+        max_tokens: 1200,
         temperature: 0,
       } as never)) as { response?: unknown };
       const found = parseModelJson(out?.response);
